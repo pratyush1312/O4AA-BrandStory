@@ -1,4 +1,4 @@
-// Reassemble only the larger packs. Browser requests and frame offsets stay unchanged.
+// Reassemble only the larger packs. First verify the source, then generate the deployable output.
 import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -14,3 +14,4 @@ for(const name of new Set(chunks.filter(x=>/\.bin\.\d\d$/.test(x)).map(x=>x.slic
   writeFileSync(path,data);
 }
 await import('./verify.mjs');
+await import('./optimize.mjs');

@@ -15,6 +15,12 @@ export class FrameStore {
     this.epoch=0;this.trimEpoch=0;
   }
   async prepare(onProgress=()=>{}) {
+    if(this.pack?.pieces){
+      await Promise.all(this.pack.pieces.map(piece=>window.storyMedia.request(piece)));
+      this.metrics.fetched=this.pack.pieces.reduce((n,p)=>n+p.last-p.first+1,0);
+      this.metrics.bytes=this.pack.pieces.reduce((n,p)=>n+p.blob.size,0);
+      onProgress(this.count,this.count);return;
+    }
     if(this.pack){
       if(this.pack.frames!==this.count)throw Error('Frame pack count mismatch');
       const readPack=async(url,retry=false)=>{
@@ -47,7 +53,14 @@ export class FrameStore {
     if(this.decoded.has(f)){const im=this.decoded.get(f);this.decoded.delete(f);this.decoded.set(f,im);return im;}
     if(this.pending.has(f))return this.pending.get(f);
     if(!Number.isInteger(f)||f<1||f>this.count)throw Error(`Invalid frame ${f}`);
-    const blob=this.packedBlob?this.packedBlob.slice(this.pack.offsets[f-1],this.pack.offsets[f],'image/webp'):this.blobs.get(f);if(!blob)throw Error(`Motion frame ${f} was not prepared`);
+    let blob;
+    if(this.pack?.pieces){
+      const piece=this.pack.pieces.find(p=>f>=p.first&&f<=p.last);
+      if(!piece)throw Error('Frame outside reel '+f);
+      const bytes=piece.blob||await window.storyMedia.request(piece),i=f-piece.first;
+      if(this.pending.has(f))return this.pending.get(f);
+      blob=bytes.slice(piece.offsets[i],piece.offsets[i+1],'image/webp');
+    }else blob=this.packedBlob?this.packedBlob.slice(this.pack.offsets[f-1],this.pack.offsets[f],'image/webp'):this.blobs.get(f);if(!blob)throw Error(`Motion frame ${f} was not prepared`);
     const task=(async()=>{const start=performance.now(),generation=this.trimEpoch;
       try{const bitmap=await this.decoder(blob);if(generation!==this.trimEpoch){setTimeout(()=>bitmap.close?.(),0);return bitmap;}this.decoded.set(f,bitmap);
         while(this.decoded.size>this.maxDecoded){const oldest=this.decoded.keys().next().value;this.decoded.get(oldest).close?.();this.decoded.delete(oldest);}
@@ -69,7 +82,7 @@ export class FrameStore {
     this.prefetching=true;
     (async()=>{try{while(this.nextWindow){const job=this.nextWindow;this.nextWindow=null;
       for(const delta of [1,-1]){if(job.epoch!==this.epoch)break;
-        const f=job.center+delta*job.direction;if(f>0&&f<=this.count)await this.get(f);
+        const f=job.center+delta*job.direction;if(f>0&&f<=this.count&&(!this.pack?.pieces||this.pack.pieces.some(p=>p.blob&&f>=p.first&&f<=p.last)))await this.get(f);
       }
     }}catch(error){this.lastPrefetchError=error.message;}finally{this.prefetching=false;}})();
   }

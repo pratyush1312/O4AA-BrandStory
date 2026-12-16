@@ -104,7 +104,7 @@ let packManifest={};
 const sequences={},preparing={},sequenceFailed=new Set(),videoMetrics=window.o4aaVideoMetrics={ready:[],frames:0,errors:[]};
 // Load only the next needed pack; never block the opening on unrelated footage.
 // Follow the actual reel, excluding unused alternate cuts and opening tiers.
-const presentationMode=(new URLSearchParams(location.search).get('present') ?? '1')==='1';
+const presentationMode=new URLSearchParams(location.search).get('present')==='1';
 function playbackOrder(){
  const keys=new Set();
  for(const section of sections){
@@ -119,7 +119,7 @@ function playbackOrder(){
 }
 async function prepareStory(){
  const order=playbackOrder(),queue=order.slice();
- const bytes=k=>packManifest[k].offsets.at(-1);
+ const bytes=k=>packManifest[k].pieces.reduce((n,p)=>n+p.offsets.at(-1),0);
  const total=order.reduce((sum,k)=>sum+bytes(k),0);
  let loaded=0;
  async function worker(){
@@ -304,7 +304,7 @@ function path(f){return `media/motion/${tier()}/${String(f).padStart(4,'0')}.web
 const motion=new FrameStore({url:path,count:240,maxDecoded:4});
 window.o4aaMotionMetrics=motion.metrics;
 function within(p,ms,label){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+' timed out')),ms);})]).finally(()=>clearTimeout(timer));}
-const load=f=>within(motion.get(f),1800,'Opening frame');
+const load=f=>motion.get(f);
 
 
 function paint(im,f){const bounds=stage.getBoundingClientRect(),ratio=16/9;const w=Math.max(bounds.width,bounds.height*ratio),h=w/ratio;const cw=Math.min(im.width,3840,Math.max(1,Math.round(w*devicePixelRatio))),ch=Math.round(cw/ratio);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.drawImage(im,0,0,canvas.width,canvas.height);const s=navigationState;if(s.discoveryPrinted)renderPrintedInventory(ctx,f,s.findings,{blankPlate:true});canvas.dataset.frame=f;document.body.classList.toggle('discovery-print-complete',f>=215&&s.discoveryPrinted);stage.dataset.marcusReady=String(active.id==='campus'&&f>=64&&f<=88);canvas.dataset.sourceWidth=im.width;stage.classList.remove('show-video');const scan=$('#spy-scan');if(scan){scan.style.left=((bounds.width-w)/2+w*.755)+'px';scan.style.top=((bounds.height-h)/2+h*.49)+'px';scan.style.width=Math.round(w*.115)+'px';scan.style.height=Math.round(w*.115)+'px';scan.hidden=f!==153;}surface.place(f);}
@@ -530,6 +530,10 @@ function offerJourney(delta,explicit=false){
  if(failure?.section===active)return;
  if(!motionReady||!Number.isFinite(delta)||Math.abs(delta)<.01||busyAction()||document.querySelector('dialog[open]:not(#story-inspector)'))return;
  const now=performance.now(),section=currentSection(),dir=Math.sign(delta);
+ if(dir>0&&!section.dataset.video&&motion.pack?.pieces){
+  const requested=override??target;
+  if(!motion.pack.pieces.some(p=>requested>=p.first&&requested<=p.last&&p.blob))return;
+ }
  const stop=dir>0&&stopReason(section),limit=stop?gateY(section):endY(section);
  if(stop&&position>=limit-1){writeJourney(limit);cueAction();return;}
  lastInputAt=now;lastInputDir=dir;metrics.inputs++;
@@ -837,20 +841,32 @@ const captionSize=new ResizeObserver(entries=>{
 for(const section of sections)captionSize.observe(section.querySelector('.film-caption')||section.querySelector('.copy'));
 async function prepareOpening(){
   try{
-    // A fresh versioned asset manifest; local presentation works without a service worker.
-    // Avoid stale cache versions and thousands of cache-write operations.
-    const manifestResponse=await fetch('media/packs/manifest.json?edition=guided',{cache:'no-cache'});
-    if(!manifestResponse.ok)throw Error('Asset manifest unavailable');
-    packManifest=await manifestResponse.json();
-    motion.pack=packManifest['opening-'+tier()];
-    window.o4aaOfflineReady=location.hostname==='127.0.0.1'||location.hostname==='localhost';
-    await Promise.all([motion.prepare((done,total)=>{$('#loader p').textContent=`Preparing Okta for AI Agents · ${Math.round(done/total*100)}%`;}),document.fonts.ready]);
-    const im=await load(1);paint(im,1);$('#loader p').textContent='Warming the opening camera…';await motion.warm(1,3);if(presentationMode){
-      $('#loader p').textContent='Preparing presentation · 0%';
-      await prepareStory();
-    }else if(!navigator.connection?.saveData){
-      void prepareStory().catch(error=>{videoMetrics.lastLoadError=error.message;});
+    const media=window.storyMedia;
+    packManifest=media.packs;
+    motion.pack=packManifest['opening-'+media.tier];
+    const parts=motion.pack.pieces;
+    videoMetrics.cache=media.metrics;
+    window.o4aaOfflineReady=false;
+    if(presentationMode)$('#loader p').textContent='Preparing presentation…';
+    else $('#loader p').textContent='Preparing the campus…';
+    await Promise.all(parts.slice(0,3).map(media.request));
+    // Start the next two segments before the visitor begins scrolling.
+    const tail=motion.prepare();
+    tail.catch(error=>{videoMetrics.lastLoadError=error.message;});
+    const first=await load(1);
+    paint(first,1);
+    await motion.warm(1,3);
+    async function preload(){
+      await Promise.all([tail,prepareStory()]);
+      window.o4aaOfflineReady=videoMetrics.prepared;
     }
+    if(presentationMode)await preload();
+    else void preload().catch(error=>{videoMetrics.lastLoadError=error.message;});
+    media.started=true;
+    if(media.poster)URL.revokeObjectURL(media.poster);
+    document.body.classList.remove('starting');
+    $('#overview').classList.remove('active');
+    performance.mark('story-interactive');
     motionReady=true;syncJourney();invalidate();$('#loader').hidden=true;motion.prefetch(1);
   }catch(error){$('#loader p').textContent='The workplace could not finish preparing. Please reload to retry.';window.assetFailures=[{error:error.message}];}
 }
