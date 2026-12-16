@@ -104,7 +104,7 @@ let packManifest={};
 const sequences={},preparing={},sequenceFailed=new Set(),videoMetrics=window.o4aaVideoMetrics={ready:[],frames:0,errors:[]};
 // Load only the next needed pack; never block the opening on unrelated footage.
 // Follow the actual reel, excluding unused alternate cuts and opening tiers.
-const presentationMode=new URLSearchParams(location.search).get('present')==='1';
+const presentationMode=(new URLSearchParams(location.search).get('present') ?? '1')==='1';
 function playbackOrder(){
  const keys=new Set();
  for(const section of sections){
