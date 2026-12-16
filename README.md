@@ -2,6 +2,12 @@
 
 An interactive renewal story with a simulated identity and access policy. The demo uses local browser state and bundled media. No Okta tenant, API keys, database, paid generation service or server runtime is needed.
 
+## Presenting over a network
+
+Open [presentation mode](https://o4aa-brandstory.vercel.app/?present=1) ahead of the meeting and wait for the opening screen. This loads the selected opening tier and all 14 story packs before enabling navigation. Keep this tab open. Reloading or opening a new presenter window can require network access. The first visit transfers roughly 150–190 MB depending on viewport. No frames are recompressed.
+
+The standard URL starts after the opening pack loads, then fetches upcoming shots in story order. On data-saver connections it loads on demand. Versioned packs can be reused across visits. If replacing any binary later, update its manifest version to the first 20 hexadecimal characters of its SHA-256 digest, then update the checksums.
+
 ## Deploy to Vercel
 
 1. In the intended Vercel team, import **pratyush1312/O4AA-BrandStory** from GitHub. Use branch `main` and leave Root Directory at the repository root (`./`).

@@ -64,6 +64,7 @@ function showFilmCaption(key,frame){
   panel.style.setProperty('--reveal',Math.min(1,Math.max(0,(frame-32)/11)));
   panel.querySelector('.result-line').hidden=frame<33;
  }
+ if(waiting)button.disabled=sequenceCanvas.dataset.frame!==key+':'+frame;
  const signature=[beat[0],waiting,end].join('/');
  if(panel.dataset.beat===signature)return;
  panel.dataset.beat=signature;
@@ -102,7 +103,40 @@ function installFilmPanels(){
 let packManifest={};
 const sequences={},preparing={},sequenceFailed=new Set(),videoMetrics=window.o4aaVideoMetrics={ready:[],frames:0,errors:[]};
 // Load only the next needed pack; never block the opening on unrelated footage.
+// Follow the actual reel, excluding unused alternate cuts and opening tiers.
+const presentationMode=new URLSearchParams(location.search).get('present')==='1';
+function playbackOrder(){
+ const keys=new Set();
+ for(const section of sections){
+  const key=section.dataset.video;
+  if(!key)continue;
+  for(let f=1;f<=(filmLengths[key]||1);f++){
+   const source=filmSource(key,f).source;
+   if(source!=='campus-exit')keys.add(source);
+  }
+ }
+ return [...keys];
+}
+async function prepareStory(){
+ const order=playbackOrder(),queue=order.slice();
+ const bytes=k=>packManifest[k].offsets.at(-1);
+ const total=order.reduce((sum,k)=>sum+bytes(k),0);
+ let loaded=0;
+ async function worker(){
+  while(queue.length){
+   const key=queue.shift();
+   const stream=await ensureSequence(key);
+   if(!stream)continue; // Normal navigation retries failed preloads on demand.
+   loaded+=bytes(key);
+   if(presentationMode)$('#loader p').textContent='Preparing presentation · '+Math.floor(loaded*100/total)+'%';
+  }
+ }
+ await Promise.all(Array.from({length:4},worker));
+ videoMetrics.prepared=order.every(k=>!!sequences[k]);
+ if(presentationMode&&!videoMetrics.prepared)throw Error('Could not load all presentation media');
+}
 function ensureSequence(key){
+ if(key==='campus-exit')return Promise.resolve(motion);
  if(sequences[key])return Promise.resolve(sequences[key]);
  if(preparing[key])return preparing[key];
  // A slow decode must never permanently disable a chapter or its controls.
@@ -207,7 +241,10 @@ async function drawSequence(key,frame){
   }
   if(sequenceCanvas.width!==cw||sequenceCanvas.height!==ch){sequenceCanvas.width=cw;sequenceCanvas.height=ch;}
   displayContext.drawImage(plain?image:filmBuffer,0,0,cw,ch);
-  sequenceCanvas.dataset.frame=key+':'+frame;stage.classList.remove('scene-loading');stage.classList.add('show-video');
+  sequenceCanvas.dataset.frame=key+':'+frame;
+  const action=active.querySelector('.film-action:disabled');
+  if(action)action.disabled=false;
+  stage.classList.remove('scene-loading');stage.classList.add('show-video');
   if(failure?.section===active)clearRecovery();
   videoMetrics.frames++;invalidate();if(!sequenceQueued&&!actionBusy&&!shotPlaying&&!killPlaying&&!flowBusy&&!tourMoving)stream.prefetch(physical.frame,sequenceLast.startsWith(key+':')&&frame<Number(sequenceLast.split(':')[1])?-1:1);sequenceLast=key+':'+frame;
  }}catch(error){if(!(key in chapters)||frame===filmFrame(key))reportFailure(key,frame,error,physical.source);}
@@ -504,6 +541,11 @@ function offerJourney(delta,explicit=false){
  const before=position;
  // Keep quick gestures from skipping the head turn or the badge reader.
  const key=section.dataset.video;
+ // Don't scroll past unseen frames if a cold connection is still catching up.
+ if(dir>0&&key in filmLengths){
+  const source=filmSource(key,filmFrame(key)).source;
+  if(source!=='campus-exit'&&!sequences[source])return;
+ }
  const f=key==='xaa'?1+(position-lo)*(sequenceCounts[key]-1)/(endY(section)-lo):0;
  const stride=f>=177&&f<=211?1.15:f>=122?2.25:5;
  const cap=stride*(endY(section)-lo)/sequenceCounts[key];
@@ -803,7 +845,13 @@ async function prepareOpening(){
     motion.pack=packManifest['opening-'+tier()];
     window.o4aaOfflineReady=location.hostname==='127.0.0.1'||location.hostname==='localhost';
     await Promise.all([motion.prepare((done,total)=>{$('#loader p').textContent=`Preparing Okta for AI Agents · ${Math.round(done/total*100)}%`;}),document.fonts.ready]);
-    const im=await load(1);paint(im,1);$('#loader p').textContent='Warming the opening camera…';await motion.warm(1,3);motionReady=true;syncJourney();invalidate();$('#loader').hidden=true;motion.prefetch(1);
+    const im=await load(1);paint(im,1);$('#loader p').textContent='Warming the opening camera…';await motion.warm(1,3);if(presentationMode){
+      $('#loader p').textContent='Preparing presentation · 0%';
+      await prepareStory();
+    }else if(!navigator.connection?.saveData){
+      void prepareStory().catch(error=>{videoMetrics.lastLoadError=error.message;});
+    }
+    motionReady=true;syncJourney();invalidate();$('#loader').hidden=true;motion.prefetch(1);
   }catch(error){$('#loader p').textContent='The workplace could not finish preparing. Please reload to retry.';window.assetFailures=[{error:error.message}];}
 }
 prepareOpening();

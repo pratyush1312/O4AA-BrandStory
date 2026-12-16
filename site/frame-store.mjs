@@ -8,7 +8,7 @@ async function decodeFrame(blob) {
 }
 // Compressed assets are prepared once; only a small directional window is decoded.
 export class FrameStore {
-  constructor({url, count, pack=null, maxDecoded=8, fetcher=(url)=>fetch(url), decoder=decodeFrame}) {
+  constructor({url, count, pack=null, maxDecoded=8, fetcher=(url,options)=>fetch(url,options), decoder=decodeFrame}) {
     Object.assign(this,{url,count,pack,maxDecoded,fetcher,decoder});
     this.blobs=new Map(); this.decoded=new Map(); this.pending=new Map();
     this.metrics={fetched:0,bytes:0,decodedPeak:0,decodeMs:[],failures:0};
@@ -17,15 +17,17 @@ export class FrameStore {
   async prepare(onProgress=()=>{}) {
     if(this.pack){
       if(this.pack.frames!==this.count)throw Error('Frame pack count mismatch');
-      const readPack=async(url)=>{
-        const response=await this.fetcher(url);
+      const readPack=async(url,retry=false)=>{
+        const response=await this.fetcher(url,{cache:retry?'reload':this.pack.version?'force-cache':'default'});
         if(!response.ok)throw Error('Motion pack HTTP '+response.status);
         const blob=await response.blob();
         if(blob.size!==this.pack.offsets.at(-1))throw Error('Motion pack length mismatch');
         return blob;
       };
-      try { this.packedBlob=await readPack(this.pack.url); }
-      catch { this.packedBlob=await readPack(this.pack.url+'?bytes='+this.pack.offsets.at(-1)); }
+      const version=this.pack.version;
+      const url=this.pack.url+(version?'?v='+version:'');
+      try { this.packedBlob=await readPack(url); }
+      catch { this.packedBlob=await readPack(url+(version?'&':'?')+'bytes='+this.pack.offsets.at(-1),true); }
       this.metrics.fetched=this.count;this.metrics.bytes=this.packedBlob.size;
       onProgress(this.count,this.count);return;
     }
