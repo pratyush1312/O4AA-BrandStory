@@ -1,10 +1,12 @@
-# V2.2 preview handoff
+# V2.4 preview handoff
 
-Build the exact `leadership-v2.2` branch of `pratyush1312/O4AA-BrandStory`. Leave V2 on main, the production deployment, team settings and domains untouched. Create a separate preview only. Never promote or merge without explicit approval.
+Build the exact `leadership-v2.4` branch of `pratyush1312/O4AA-BrandStory`. Leave V2 on main, the production deployment, team settings and domains untouched. Create a separate preview only. Never promote or merge without explicit approval.
 
-Keep `leadership-v2.1` unchanged. Compare short scrolls in the campus and renewal meeting. Reverse mid-glide and verify no movement carries through a decision or a jump. Test reduced motion for direct scrolling.
+Keep all prior branches including `leadership-v2.3` unchanged. Compare short scrolls in the campus and renewal meeting. Reverse mid-glide and verify no movement carries through a decision or a jump. Test reduced motion for direct scrolling.
 
-Use the repo root, Node 22 or 24, framework Other, command `node build.mjs`, output `dist`. No dependencies, secrets or Vercel settings changes are needed. Keep the V2 source media and approved storytelling intact.
+Use the repo root, Node 22 or 24, framework Other, command `node build.mjs`, output `dist`. No dependencies, secrets or Vercel settings changes are needed. Use the bundled V2.4 media. Keep the V2.3 story, camera stops and scroll controls intact.
+
+During Discovery, scroll to the first scan, then click Browser, Endpoint, Managed Apps and Print in order without scrolling between them. Verify that each scan advances the camera and that no decision is automatic.
 
 Read README.md. Check both links on the new preview and report the tested commit and URLs.
 

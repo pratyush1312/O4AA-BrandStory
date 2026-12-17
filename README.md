@@ -1,19 +1,25 @@
-# Okta for AI Agents · Leadership V2.2
+# Okta for AI Agents · Leadership V2.4
 
-Use branch `leadership-v2.2` for a separate preview. Leadership V2 remains on `main`. This demo runs a fictional renewal simulation in the browser and needs no live tenant, API keys or database.
+Use branch `leadership-v2.4` for a separate preview. Leadership V2 remains on `main`. This demo runs a fictional renewal simulation in the browser and needs no live tenant, API keys or database.
+
+## Media and Discovery
+
+V2.4 restores matching 1920 × 1080 exports for both Gateway comparisons, the folder delivery to Maya and the audit review. Their extra samples sit between existing V2.3 timeline positions. The seated pricing shots use motion smoothing on the same footage. The 720p portions of the meeting and pricing corridor use a 1080p upscale. The opening tier takes display pixel density into account.
+
+Scroll to the first Discovery scan and complete the three scans and receipt action in sequence. Each scan advances to the next camera stop without additional scrolling.
 
 ## Choose the link
 
 - **Standard preview** shows the full-screen Okta loader until the campus is ready. Scrolling starts once the opening buffer is ready. The remaining footage downloads in the background in story order.
 - **Meeting preview** uses `/?present=1`. Wait for the scroll prompt before presenting. All the selected footage is then available in this tab without network access. Open the presenter window before disconnecting. A new tab or refresh may still require connectivity.
 
-A complete first visit transfers about 118 MB on a phone, 130 MB on a typical desktop or 153 MB on a wide display. Browser storage can reuse the exact media on later visits. On shared devices, private browsing, storage eviction or restricted browser settings may require another download. Use meeting mode on slow connections or for fast jumps.
+A complete first visit transfers about 265 MB at the 1080p opening tier or 288 MB at the 2160p opening tier. Browser storage can reuse the exact media on later visits. On shared devices, private browsing, storage eviction or restricted browser settings may require another download. Use meeting mode on slow connections or for fast jumps.
 
 ## Deploy a separate Vercel preview
 
-1. Use the repository root of `pratyush1312/O4AA-BrandStory` on branch `leadership-v2.2`. Keep V2 production and its domain untouched.
+1. Use the repository root of `pratyush1312/O4AA-BrandStory` on branch `leadership-v2.4`. Keep V2 production and its domain untouched.
 2. Use Node 22 or 24. The Vercel framework is **Other**, the build command is `node build.mjs` and the output directory is **dist**. No dependency installation is required. Check that no project override points at the old site folder.
-3. Check for both build results. The original 42 source files and 19 packs must pass verification. The optimized build then compares all 2,218 included WebP frames against their original bytes. It does not transcode the media.
+3. Check for both build results. The original 42 source files and 19 packs must pass verification. The optimized build then compares all 2,526 included WebP frames against their original bytes. It does not transcode the media.
 
 ## Local run or another static host
 
@@ -32,7 +38,7 @@ With Node 22 or 24, from the matching checkout, run the following once with the 
 node build.mjs https://your-preview.example/
 ```
 
-This downloads approximately 176 MiB and compares every published file with the approved checksums. It also checks JavaScript MIME types. It fails on redirects, login pages or modified HTML. For access-protected deployments, keep protection enabled and test in an authorized browser instead.
+This downloads approximately 305 MiB and compares every published file with the approved checksums. It also checks JavaScript MIME types. It fails on redirects, login pages or modified HTML. For access-protected deployments, keep protection enabled and test in an authorized browser instead.
 
 - Try a fresh desktop tab and a phone. Let the opening finish loading. Test forward and reverse scrolling, the moment picker and presenter view.
 - Create Aria, discover the evidence and print the receipt. Continue through registration, Gateway and delegated pricing. Confirm that the required clicks still stop scrolling.

@@ -1,7 +1,7 @@
 // This tiny loader runs while the browser parses the page. The manifest is inlined at build time.
 (()=>{
  const packs=/*MANIFEST*/;
- const tier=innerWidth<=600?'540':innerWidth>1920?'2160':'1080';
+ const tier=Math.max(innerWidth,innerHeight*16/9)*devicePixelRatio>1920?'2160':'1080';
  const opening=packs['opening-'+tier].pieces;
  const inflight=new Map(),metrics={hits:0,downloaded:0};
  const cache=Promise.resolve().then(()=>caches.open('o4aa-v21')).catch(()=>null);

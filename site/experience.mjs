@@ -178,11 +178,14 @@ function reportFailure(key,frame,error,source){
 retryButton.onclick=retryFrame;
 let seekVersion=0;
 let sequenceDrawing=false,sequenceQueued=null,sequenceLast='',killFrame=null,killPlaying=false,killDone=false,killRun=0,shotKey=null,shotFrame=null,shotPlaying=false,shotRun=0,printingVideo=false;
-async function drawSequence(key,frame){
+async function drawSequence(key,frame,sub=0){
  if(failure?.section===active && !failure.retrying)return;
- if(sequenceDrawing){sequenceQueued=[key,frame];return;}sequenceDrawing=true;
+ if(sequenceDrawing){sequenceQueued=[key,frame,sub];return;}sequenceDrawing=true;
  const version=seekVersion;
  let physical=filmSource(key,frame);
+ // Render the extra samples without moving any story event, caption or gate.
+ const pack=packManifest[physical.source];
+ if(pack?.samplesPerStep===2)physical.frame=clamp(2*physical.frame-1+sub,1,pack.frames);
  // Prepare the next shot before crossing a pack boundary.
  if(key in filmLengths){
   const next=filmSource(key,Math.min(filmLengths[key],frame+16)).source;
@@ -240,7 +243,8 @@ async function drawSequence(key,frame){
    card.querySelector('h2 + p').textContent=frame<130?'The administrator leaves the inventory screen and walks to the printer. Aria now has an owner and approved read-only access.':frame<173?'The identity receipt feeds out of the printer. It records the access security just approved.':'The printed record ties Aria to Marcus and its approved reads. Follow the renewal to Maya’s desk.';
   }
   if(sequenceCanvas.width!==cw||sequenceCanvas.height!==ch){sequenceCanvas.width=cw;sequenceCanvas.height=ch;}
-  displayContext.drawImage(plain?image:filmBuffer,0,0,cw,ch);
+  displayContext.imageSmoothingQuality='high';displayContext.drawImage(plain?image:filmBuffer,0,0,cw,ch);
+  sequenceCanvas.dataset.sub=String(sub);
   sequenceCanvas.dataset.frame=key+':'+frame;
   const action=active.querySelector('.film-action:disabled');
   if(action)action.disabled=false;
@@ -248,7 +252,7 @@ async function drawSequence(key,frame){
   if(failure?.section===active)clearRecovery();
   videoMetrics.frames++;invalidate();if(!sequenceQueued&&!actionBusy&&!shotPlaying&&!killPlaying&&!flowBusy&&!tourMoving)stream.prefetch(physical.frame,sequenceLast.startsWith(key+':')&&frame<Number(sequenceLast.split(':')[1])?-1:1);sequenceLast=key+':'+frame;
  }}catch(error){if(!(key in chapters)||frame===filmFrame(key))reportFailure(key,frame,error,physical.source);}
- finally{sequenceDrawing=false;if(sequenceQueued){const next=sequenceQueued;sequenceQueued=null;if(active.dataset.video===next[0]&&next[0]+':'+next[1]!==sequenceCanvas.dataset.frame)drawSequence(...next);}}
+ finally{sequenceDrawing=false;if(sequenceQueued){const next=sequenceQueued;sequenceQueued=null;if(active.dataset.video===next[0]&&(next[0]+':'+next[1]!==sequenceCanvas.dataset.frame||Number(sequenceCanvas.dataset.sub)!==next[2]))drawSequence(...next);}}
 }
 // Draw light emitted by the two filmed displays. Both bezels and the
 // foreground silhouette remain part of the source photography.
@@ -299,7 +303,7 @@ const apps=[['Salesforce','Aria · Deal Desk Agent'],['AWS Bedrock','Atlas · Fo
 const mapping=[records[0],records[6],records[3],records[4],records[1]];
 const surface=attachWorkstationSurface(canvas,apps,mapping,i=>selectApp(i));
 const cues={overview:'AI is already working across the enterprise. Ask what it can access. Continue into the same campus.',campus:'Meet Marcus. One employee uses several platforms; each leaves different evidence.',workspace:'Choose a tool. An application is not automatically an agent identity. Continue to discovery.',discover:'Choose managed apps for the guided Aria story. Browser grants and endpoint evidence are separate types. Print the findings.',receipt:'This first receipt records evidence, not approved access. Continue to identity review.',register:'Register Aria as Staged. Review the owner, authentication and read-only resources before activating.',secure:'Compare downstream keys. Try approved read, then unapproved export. Inspect the policy decision.',govern:'Deactivate the agent while Marcus remains active. Explain that enforcement applies to supported Gateway-mediated access.',conclusion:'Return through the same campus. Distinguish this fictional scenario from a customer tenant deployment.'};
-function tier(){if(innerWidth<=600)return '540';return innerWidth>1920?'2160':'1080';}
+function tier(){return window.storyMedia.tier;}
 function path(f){return `media/motion/${tier()}/${String(f).padStart(4,'0')}.webp`;}
 const motion=new FrameStore({url:path,count:240,maxDecoded:4});
 window.o4aaMotionMetrics=motion.metrics;
@@ -307,7 +311,7 @@ function within(p,ms,label){let timer;return Promise.race([p,new Promise((_,reje
 const load=f=>motion.get(f);
 
 
-function paint(im,f){const bounds=stage.getBoundingClientRect(),ratio=16/9;const w=Math.max(bounds.width,bounds.height*ratio),h=w/ratio;const cw=Math.min(im.width,3840,Math.max(1,Math.round(w*devicePixelRatio))),ch=Math.round(cw/ratio);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.drawImage(im,0,0,canvas.width,canvas.height);const s=navigationState;if(s.discoveryPrinted)renderPrintedInventory(ctx,f,s.findings,{blankPlate:true});canvas.dataset.frame=f;document.body.classList.toggle('discovery-print-complete',f>=215&&s.discoveryPrinted);stage.dataset.marcusReady=String(active.id==='campus'&&f>=64&&f<=88);canvas.dataset.sourceWidth=im.width;stage.classList.remove('show-video');const scan=$('#spy-scan');if(scan){scan.style.left=((bounds.width-w)/2+w*.755)+'px';scan.style.top=((bounds.height-h)/2+h*.49)+'px';scan.style.width=Math.round(w*.115)+'px';scan.style.height=Math.round(w*.115)+'px';scan.hidden=f!==153;}surface.place(f);}
+function paint(im,f){const bounds=stage.getBoundingClientRect(),ratio=16/9;const w=Math.max(bounds.width,bounds.height*ratio),h=w/ratio;const cw=Math.min(im.width,3840,Math.max(1,Math.round(w*devicePixelRatio))),ch=Math.round(cw/ratio);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.imageSmoothingQuality='high';ctx.drawImage(im,0,0,canvas.width,canvas.height);const s=navigationState;if(s.discoveryPrinted)renderPrintedInventory(ctx,f,s.findings,{blankPlate:true});canvas.dataset.frame=f;document.body.classList.toggle('discovery-print-complete',f>=215&&s.discoveryPrinted);stage.dataset.marcusReady=String(active.id==='campus'&&f>=64&&f<=88);canvas.dataset.sourceWidth=im.width;stage.classList.remove('show-video');const scan=$('#spy-scan');if(scan){scan.style.left=((bounds.width-w)/2+w*.755)+'px';scan.style.top=((bounds.height-h)/2+h*.49)+'px';scan.style.width=Math.round(w*.115)+'px';scan.style.height=Math.round(w*.115)+'px';scan.hidden=f!==153;}surface.place(f);}
 let drawing=false,queued=null,failedOpeningFrame=null;
 async function draw(f){if(failure?.section===active&&!failure.retrying)return;if(drawing){queued=f;return;}drawing=true;const section=active;try{const im=await load(f);if(im&&!active.dataset.video&&active===section){const previous=Number(canvas.dataset.frame)||f;paint(im,f);failedOpeningFrame=null;if(failure?.section===active)clearRecovery();if(f===(override??target))motion.prefetch(f,f>=previous?1:-1);}}catch(error){failedOpeningFrame=f;(window.assetFailures??=[]).push({frame:f,path:path(f),error:error.message});if(active===section)reportFailure('opening',f,error);}finally{drawing=false;if(queued!==null){const next=queued;queued=null;if(next!==f)draw(next);}if(!active.dataset.video&&Number(canvas.dataset.frame)!==(override??target)&&(override??target)!==failedOpeningFrame)invalidate();}}
 
@@ -377,7 +381,10 @@ function locate(){gateScroll();const previousActive=active;const y=scrollY+inner
  if(key in chapters){frame=Math.min(frame,pendingGate(key)?.[0]??Infinity);framesPlayed.set(key,frame);if(previousActive!==active)showFilmCaption(key,frame);}
  if(key==='transport')frame=Math.round(85+t*(sequenceCounts.transport-85));
  if(key==='second'&&shotKey===key&&shotFrame!==null)frame=shotFrame;
- if(!(key==='second'&&printingVideo)&&(sequenceCanvas.dataset.frame!==key+':'+frame||!stage.classList.contains('show-video'))){drawSequence(key,frame);}
+ const sub=packManifest[filmSource(key,frame).source]?.samplesPerStep===2
+  ?clamp(Math.round(2*(1+t*(sequenceCounts[key]-1)-frame)),-1,1):0;
+ if(!(key==='second'&&printingVideo)&&(sequenceCanvas.dataset.frame!==key+':'+frame||
+   Number(sequenceCanvas.dataset.sub)!==sub||!stage.classList.contains('show-video'))){drawSequence(key,frame,sub);}
  }
  else{stage.classList.remove('show-wall','show-xaa','show-paper');const a=+active.dataset.start,b=+active.dataset.end;target=Math.round(a+(b-a)*t);if(active.id==='receipt'&&!navigationState.discoveryPrinted)target=184;}
  stage.dataset.marcusReady=String(active.id==='campus'&&Number(canvas.dataset.frame)>=64&&Number(canvas.dataset.frame)<=88);
@@ -415,7 +422,16 @@ $$('[data-source]').forEach(b=>b.onclick=async()=>{
  actionBusy=true;override=Number(canvas.dataset.frame)||153;stage.dataset.scanRoute=route;invalidate();renderGuide(store.snapshot());
  const out=$('#scan-evidence');out.replaceChildren();const label=document.createElement('strong');label.textContent=scanVisual[route].label;out.append(label);
  try{for(const step of scanVisual[route].steps){const line=document.createElement('div');line.className='scan-step';line.textContent=step;out.append(line);$('#route-status').textContent=step+'…';const live=$('#guide-discover .guide-live');if(live)live.textContent=step+'…';await new Promise(r=>setTimeout(r,matchMedia('(prefers-reduced-motion: reduce)').matches?0:280));line.classList.add('complete');}
- dispatch('discover',route);showFindings(route);const s=store.snapshot(),added=s.findings.length-prev.findings.length;$('#route-status').textContent=added+' new '+(added===1?'record':'records')+' found.';}
+ dispatch('discover',route);
+ // Keep the same Discovery camera stops and move to the next one on scan completion.
+ if(active.id==='discover'&&route!=='import'){
+  const dest=gateY(active);
+  const nextFrame=142+Math.round(42*(dest-startY(active))/(endY(active)-startY(active)));
+  await animateFrames(override,nextFrame,360);
+  writeJourney(dest,true);
+  locate();
+ }
+ showFindings(route);const s=store.snapshot(),added=s.findings.length-prev.findings.length;$('#route-status').textContent=added+' new '+(added===1?'record':'records')+' found.';}
  finally{stage.classList.remove('scanning');delete stage.dataset.scanRoute;override=null;actionBusy=false;invalidate();renderGuide(store.snapshot());}
 });
 $('#print-discovery').onclick=()=>{if(actionBusy||navigationState.discoveryPrinted)return;dispatch('printDiscovery');override=null;invalidate();};

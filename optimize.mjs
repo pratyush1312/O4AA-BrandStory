@@ -1,4 +1,4 @@
-// Build V2.1 from the checked original packs. Never resample or re-encode a frame.
+// Build V2.4 from the checked original packs. Never resample or re-encode a frame.
 import {readFileSync as read,writeFileSync as write,mkdirSync,rmSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -35,6 +35,10 @@ for(const [key,used] of order){
  const opening=key.startsWith('opening-');
  const pieces=[];
  let first=Math.min(...used);
+ if(original[key].samplesPerStep===2){
+  assert.equal(frames,used.size*2-1,key);
+  for(let i=1;i<=frames;i++)use(key,i);
+ }
  for(const last of opening?[1,15,30,50,88,141,240]:[Math.max(...used)]){
   const from=offsets[first-1],bytes=data.subarray(from,offsets[last]);
   const hash=sha(bytes),path='media/packs/'+key+'-'+first+'-'+hash.slice(0,20)+'.bin';
@@ -50,7 +54,7 @@ for(const [key,used] of order){
   }
   first=last+1;
  }
- manifest[key]={frames,pieces};
+ manifest[key]={frames,pieces,samplesPerStep:original[key].samplesPerStep};
 }
 emit('media/packs/manifest.json',JSON.stringify(manifest));
 const preload=Object.keys(files).filter(p=>/\.m?js$/.test(p)&&!p.endsWith('pricing-glass.mjs')&&!p.endsWith('pricing-display.mjs')).map(p=>'<link rel="modulepreload" href="'+p+'">').join('');
@@ -65,7 +69,7 @@ const html=read('site/index.html','utf8')
  .replace('id="stage"','id="stage" data-scene="overview"')
  .replace('<body>','<body class="starting">');
 emit('index.html',html);
-console.log('V2.1 verified '+count+' original WebP frames byte for byte.');
+console.log('V2.4 verified '+count+' original WebP frames byte for byte.');
 if(process.argv[2]){
  const base=new URL(process.argv[2]);
  assert(base.pathname.endsWith('/'));
