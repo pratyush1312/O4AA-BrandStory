@@ -1,7 +1,7 @@
 import {governDisplay} from './media/govern-display.mjs';
 import {chapters,filmLengths,filmSource,makeReel,storyBeat} from './renewal-film.mjs';
 import {displayTracks} from './media/display-tracks.mjs';
-import {clamp,wheelPixels,scrubPosition,freshGesture} from './journey-pacer.mjs';
+import {clamp,wheelPixels,scrubPosition} from './journey-pacer.mjs';
 import {FrameStore} from './frame-store.mjs';
 import {attachStory} from './story.mjs';
 import {attachReview} from './review-context.mjs';
@@ -468,17 +468,17 @@ function publishPresenter(force=false){
 if(presenterChannel)presenterChannel.onmessage=e=>{if(e.data==='ready')publishPresenter(true);};
 // Anchor to the beginning of each physical segment; do not jump over the opening of a clip.
 let tourToken=0;
-// Direct scroll scrubbing. There is no playback clock, velocity queue or catch-up loop.
+// A gesture sets a finite travel distance. Each step still uses the original scene limits.
 // Only user input changes the camera position; actions retain their own short animations.
 let position=scrollY,expected=scrollY,lastInputAt=-Infinity,lastInputDir=0;
 let touchY=null,touchPanel=false;
-const metrics=window.o4aaJourneyMetrics={chapterEntries:[],maxStep:0,inputs:0,mode:'direct-scrub'};
+const metrics=window.o4aaJourneyMetrics={chapterEntries:[],maxStep:0,inputs:0,mode:'eased-scrub'};
 function currentSection(){const y=position+innerHeight*.55;return sections.find(x=>y>=x.offsetTop&&y<x.offsetTop+x.offsetHeight)||sections.at(-1);}
-function syncJourney(){position=expected=scrollY;lastInputAt=-Infinity;lastInputDir=0;tourMoving=false;invalidate();}
+function syncJourney(){cancelGlide();position=expected=scrollY;lastInputAt=-Infinity;lastInputDir=0;tourMoving=false;invalidate();}
 function writeJourney(y,sync=false){
  const max=Math.max(0,document.documentElement.scrollHeight-innerHeight);
  position=clamp(y,0,max);
- if(sync){lastInputAt=-Infinity;lastInputDir=0;tourMoving=false;}
+ if(sync){cancelGlide();lastInputAt=-Infinity;lastInputDir=0;tourMoving=false;}
  const top=Math.round(position);
  if(scrollY!==top)scrollTo({top,behavior:'instant'});
  expected=scrollY;invalidate();
@@ -525,7 +525,44 @@ function crossBoundary(section,dir,now){
  if(metrics.chapterEntries.length>200)metrics.chapterEntries.shift();
  return true;
 }
-function offerJourney(delta,explicit=false){
+const reduceScroll=matchMedia('(prefers-reduced-motion: reduce)');
+let remaining=0,glideId=0,previousTick=0,glideSection=null;
+function cancelGlide(){
+ cancelAnimationFrame(glideId);
+ glideId=0;remaining=0;glideSection=null;
+}
+function glideTick(t){
+ glideId=0;
+ if(!remaining||currentSection()!==glideSection||document.hidden||reduceScroll.matches||
+    !intro.hidden||busyAction()||document.querySelector('dialog[open]'))return cancelGlide();
+ const dt=clamp(t-previousTick,1,40);
+ previousTick=t;
+ const before=position;
+ // Ease over roughly a quarter second. Drop any distance that the film cap rejects.
+ const step=Math.abs(remaining)<1?remaining:remaining*(1-Math.exp(-dt/62));
+ remaining-=step;
+ offerJourney(step,false,true);
+ if(before===position||!remaining||currentSection()!==glideSection)return cancelGlide();
+ glideId=requestAnimationFrame(glideTick);
+}
+function gesture(delta){
+ if(!motionReady||busyAction()||!Number.isFinite(delta)||Math.abs(delta)<.01)return;
+ if(reduceScroll.matches){offerJourney(delta);return;}
+ const section=currentSection(),dir=Math.sign(delta);
+ if(section!==glideSection||dir*remaining<0)cancelGlide();
+ // Only a physical event may cross a boundary or dismiss a chapter title.
+ if(!intro.hidden||(dir>0?position>=endY(section)-.5:position<=startY(section)+.5)){
+  cancelGlide();offerJourney(delta);return;
+ }
+ glideSection=section;
+ const budget=Math.min(340,(endY(section)-startY(section))*.22);
+ remaining=clamp(remaining+delta*1.85,-budget,budget);
+ if(!glideId){previousTick=performance.now()-12;glideId=requestAnimationFrame(glideTick);}
+}
+for(const type of ['pointerdown','keydown','blur','resize','touchcancel','visibilitychange'])
+ addEventListener(type,cancelGlide,true);
+function offerJourney(delta,explicit=false,gliding=false){
+ if(!gliding)cancelGlide();
  if(!intro.hidden){if(delta>0&&!explicit)return;clearIntro();}
  if(failure?.section===active)return;
  if(!motionReady||!Number.isFinite(delta)||Math.abs(delta)<.01||busyAction()||document.querySelector('dialog[open]:not(#story-inspector)'))return;
@@ -539,8 +576,8 @@ function offerJourney(delta,explicit=false){
  lastInputAt=now;lastInputDir=dir;metrics.inputs++;
  const lo=startY(section),hi=limit;
  // Excess input ends at the boundary; it is never queued into the next chapter.
- if(dir>0&&position>=hi-.5){if(!stopReason(section)&&visualAtEnd(section))crossBoundary(section,1,now);return;}
- if(dir<0&&position<=lo+.5){crossBoundary(section,-1,now);return;}
+ if(dir>0&&position>=hi-.5){if(!gliding&&!stopReason(section)&&visualAtEnd(section))crossBoundary(section,1,now);return;}
+ if(dir<0&&position<=lo+.5){if(!gliding)crossBoundary(section,-1,now);return;}
  clearOverrides();
  const before=position;
  // Keep quick gestures from skipping the head turn or the badge reader.
@@ -571,13 +608,13 @@ addEventListener('wheel',e=>{
  if(e.ctrlKey||e.metaKey||insideScrollable(e.target)||document.querySelector('dialog[open]'))return;
  if(Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
  if(e.cancelable)e.preventDefault();
- offerJourney(wheelPixels(e.deltaY,e.deltaMode,innerHeight));
+ gesture(wheelPixels(e.deltaY,e.deltaMode,innerHeight));
 },{passive:false});
-addEventListener('touchstart',e=>{touchPanel=insideScrollable(e.target);touchY=e.touches.length===1?e.touches[0].clientY:null;lastInputAt=-Infinity;},{passive:true});
+addEventListener('touchstart',e=>{cancelGlide();touchPanel=insideScrollable(e.target);touchY=e.touches.length===1?e.touches[0].clientY:null;lastInputAt=-Infinity;},{passive:true});
 addEventListener('touchmove',e=>{
  if(touchPanel||touchY===null||e.touches.length!==1||document.querySelector('dialog[open]'))return;
  const y=e.touches[0].clientY,delta=touchY-y;touchY=y;
- if(e.cancelable)e.preventDefault();offerJourney(delta);
+ if(e.cancelable)e.preventDefault();gesture(delta);
 },{passive:false});
 addEventListener('touchend',()=>{touchY=null;},{passive:true});
 addEventListener('visibilitychange',()=>{lastInputAt=-Infinity;});

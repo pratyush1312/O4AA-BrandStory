@@ -1,6 +1,8 @@
-# V2.1 preview handoff
+# V2.2 preview handoff
 
-Build the exact `leadership-v2.1` branch of `pratyush1312/O4AA-BrandStory`. Leave V2 on main, the production deployment, team settings and domains untouched. Create a separate preview only. Never promote or merge without explicit approval.
+Build the exact `leadership-v2.2` branch of `pratyush1312/O4AA-BrandStory`. Leave V2 on main, the production deployment, team settings and domains untouched. Create a separate preview only. Never promote or merge without explicit approval.
+
+Keep `leadership-v2.1` unchanged. Compare short scrolls in the campus and renewal meeting. Reverse mid-glide and verify no movement carries through a decision or a jump. Test reduced motion for direct scrolling.
 
 Use the repo root, Node 22 or 24, framework Other, command `node build.mjs`, output `dist`. No dependencies, secrets or Vercel settings changes are needed. Keep the V2 source media and approved storytelling intact.
 
