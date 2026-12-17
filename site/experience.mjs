@@ -415,7 +415,16 @@ $$('[data-source]').forEach(b=>b.onclick=async()=>{
  actionBusy=true;override=Number(canvas.dataset.frame)||153;stage.dataset.scanRoute=route;invalidate();renderGuide(store.snapshot());
  const out=$('#scan-evidence');out.replaceChildren();const label=document.createElement('strong');label.textContent=scanVisual[route].label;out.append(label);
  try{for(const step of scanVisual[route].steps){const line=document.createElement('div');line.className='scan-step';line.textContent=step;out.append(line);$('#route-status').textContent=step+'…';const live=$('#guide-discover .guide-live');if(live)live.textContent=step+'…';await new Promise(r=>setTimeout(r,matchMedia('(prefers-reduced-motion: reduce)').matches?0:280));line.classList.add('complete');}
- dispatch('discover',route);showFindings(route);const s=store.snapshot(),added=s.findings.length-prev.findings.length;$('#route-status').textContent=added+' new '+(added===1?'record':'records')+' found.';}
+ dispatch('discover',route);
+ // Keep the same Discovery camera stops and move to the next one on scan completion.
+ if(active.id==='discover'&&route!=='import'){
+  const dest=gateY(active);
+  const nextFrame=142+Math.round(42*(dest-startY(active))/(endY(active)-startY(active)));
+  await animateFrames(override,nextFrame,360);
+  writeJourney(dest,true);
+  locate();
+ }
+ showFindings(route);const s=store.snapshot(),added=s.findings.length-prev.findings.length;$('#route-status').textContent=added+' new '+(added===1?'record':'records')+' found.';}
  finally{stage.classList.remove('scanning');delete stage.dataset.scanRoute;override=null;actionBusy=false;invalidate();renderGuide(store.snapshot());}
 });
 $('#print-discovery').onclick=()=>{if(actionBusy||navigationState.discoveryPrinted)return;dispatch('printDiscovery');override=null;invalidate();};
