@@ -472,7 +472,7 @@ let tourToken=0;
 // Only user input changes the camera position; actions retain their own short animations.
 let position=scrollY,expected=scrollY,lastInputAt=-Infinity,lastInputDir=0;
 let touchY=null,touchPanel=false;
-const metrics=window.o4aaJourneyMetrics={chapterEntries:[],maxStep:0,inputs:0,mode:'eased-scrub'};
+const metrics=window.o4aaJourneyMetrics={chapterEntries:[],maxStep:0,inputs:0,mode:'adaptive-scrub'};
 function currentSection(){const y=position+innerHeight*.55;return sections.find(x=>y>=x.offsetTop&&y<x.offsetTop+x.offsetHeight)||sections.at(-1);}
 function syncJourney(){cancelGlide();position=expected=scrollY;lastInputAt=-Infinity;lastInputDir=0;tourMoving=false;invalidate();}
 function writeJourney(y,sync=false){
@@ -526,20 +526,44 @@ function crossBoundary(section,dir,now){
  return true;
 }
 const reduceScroll=matchMedia('(prefers-reduced-motion: reduce)');
-let remaining=0,glideId=0,previousTick=0,glideSection=null;
+let remaining=0,glideId=0,previousTick=0,glideSection=null,lastGesture=0;
 function cancelGlide(){
  cancelAnimationFrame(glideId);
  glideId=0;remaining=0;glideSection=null;
 }
+// Express the speed limit in story frames per second, independent of input
+// frequency. Keep the requested frame close to what actually reached the canvas.
+function travelLimit(section,dir,dt){
+ const key=section.dataset.video;
+ const first=key?(key==='transport'?85:1):Number(section.dataset.start);
+ const last=key?sequenceCounts[key]:Number(section.dataset.end);
+ if(section.dataset.hold==='true'||last<=first)return 160;
+ const lo=startY(section),span=endY(section)-lo;
+ const spacing=span/(last-first);
+ const tag=sequenceCanvas.dataset.frame?.split(':');
+ const shown=key?(tag?.[0]===key?Number(tag[1]):NaN):Number(canvas.dataset.frame);
+ const at=first+(position-lo)/spacing;
+ // Cap velocity and avoid jumping ahead during a slow decode. Allow a
+ // little rounding room at either end so the final pixels remain reachable.
+ let frames=Math.min(1,dt*0.042);
+ if(shown>=first&&shown<=last){
+  frames=Math.min(frames,Math.max(0,1.4-dir*(at-shown)));
+ }
+ return Math.min(160,frames*spacing);
+}
 function glideTick(t){
  glideId=0;
- if(!remaining||currentSection()!==glideSection||document.hidden||reduceScroll.matches||
+ const age=performance.now()-lastGesture;
+ if(!remaining||age>135||currentSection()!==glideSection||document.hidden||reduceScroll.matches||
     !intro.hidden||busyAction()||document.querySelector('dialog[open]'))return cancelGlide();
- const dt=clamp(t-previousTick,1,40);
+ const dt=clamp(t-previousTick,1,32);
  previousTick=t;
- const before=position;
- // Ease over roughly a quarter second. Drop any distance that the film cap rejects.
- const step=Math.abs(remaining)<1?remaining:remaining*(1-Math.exp(-dt/62));
+ const before=position,dir=Math.sign(remaining);
+ const limit=travelLimit(glideSection,dir,dt);
+ // Discard excess momentum under load instead of replaying it later.
+ if(limit<.01)return cancelGlide();
+ const eased=Math.abs(remaining)<1?remaining:remaining*(1-Math.exp(-dt/29));
+ const step=dir*Math.min(Math.abs(eased),limit/.9);
  remaining-=step;
  offerJourney(step,false,true);
  if(before===position||!remaining||currentSection()!==glideSection)return cancelGlide();
@@ -555,9 +579,17 @@ function gesture(delta){
   cancelGlide();offerJourney(delta);return;
  }
  glideSection=section;
- const budget=Math.min(340,(endY(section)-startY(section))*.22);
- remaining=clamp(remaining+delta*1.85,-budget,budget);
- if(!glideId){previousTick=performance.now()-12;glideId=requestAnimationFrame(glideTick);}
+ // Accumulate fractional trackpad input, compress large wheel notches,
+ // and bound the outstanding distance to about 90 ms at full speed.
+ const distance=Math.abs(delta);
+ const gain=1.62+.85/(1+distance/20);
+ const key=section.dataset.video;
+ const span=endY(section)-startY(section);
+ const count=key?sequenceCounts[key]-(key==='transport'?85:1):section.dataset.end-section.dataset.start;
+ const budget=Math.min(190,span*.22,4.2*span/Math.max(1,count));
+ lastGesture=performance.now();
+ remaining=clamp(remaining+dir*gain*Math.min(distance,110),-budget,budget);
+ if(!glideId){previousTick=lastGesture-12;glideId=requestAnimationFrame(glideTick);}
 }
 for(const type of ['pointerdown','keydown','blur','resize','touchcancel','visibilitychange'])
  addEventListener(type,cancelGlide,true);
