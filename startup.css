@@ -1,7 +1,4 @@
 body.starting #stage{background:#162433 var(--opening-image,none) center center/cover no-repeat}
-body.starting #loader:not([hidden]){inset:auto 0 0;display:block;pointer-events:none;padding:0;background:transparent;color:white;text-align:right}
-body.starting #loader img{display:none}
-body.starting #loader p{display:inline-block;margin:0;padding:8px 14px;background:#10213be6;border-radius:10px 0 0;font-size:13px}
 body.starting header,body.starting main{pointer-events:none}
 body.starting .first-instruction{visibility:hidden}
 body.starting{overflow:hidden}
