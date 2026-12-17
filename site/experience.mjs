@@ -355,11 +355,13 @@ let lastJourney='';function updateJourney(s=navigationState){
  
  
  const waiting=action&&position>=gateY(active)-1;
- const mode=busy?'Collecting evidence':waiting?'Your decision':'Scroll to follow';
- const hint=waiting?reason:'Stop to hold the moment. Scroll up to retrace it.';
+ const discoverPrompt=active.id==='workspace'&&s.created.includes(apps[0][1]);
+ const showDecision=waiting||discoverPrompt;
+ const mode=busy?'Collecting evidence':showDecision?'Your decision':'Scroll to follow';
+ const hint=discoverPrompt?'Select Discover the agent.':waiting?reason:'Stop to hold the moment. Scroll up to retrace it.';
  document.body.style.setProperty('--overall-progress',(100*position/Math.max(1,document.documentElement.scrollHeight-innerHeight))+'%');
- const el=$('#journey-cue');el.dataset.mode=busy?'busy':waiting?'action':'travel';document.body.classList.toggle('tour-moving',tourMoving);
- const icon=busy?'·':waiting?'↵':'↓';if(el.querySelector('.journey-icon').textContent!==icon)el.querySelector('.journey-icon').textContent=icon;
+ const el=$('#journey-cue');el.dataset.mode=busy?'busy':showDecision?'action':'travel';document.body.classList.toggle('tour-moving',tourMoving);
+ const icon=busy?'·':showDecision?'↵':'↓';if(el.querySelector('.journey-icon').textContent!==icon)el.querySelector('.journey-icon').textContent=icon;
  if($('#journey-mode').textContent!==mode)$('#journey-mode').textContent=mode;if($('#journey-hint').textContent!==hint)$('#journey-hint').textContent=hint;
  if(waiting&&active.querySelector('.folded'))active.querySelector('.folded .caption-toggle')?.click();
  const picker=$('#moment-picker'),scrubber=$('#moment-position');
