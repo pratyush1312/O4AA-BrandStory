@@ -800,3 +800,18 @@ body.guided-play .film-caption small[role=button]:hover {text-decoration:underli
 body.guided-play.moving #guide-workspace {visibility:hidden}
 body.guided-play.moving #journey-cue {visibility:visible}
 body.guided-play:has(.active .film-caption) #journey-cue {visibility:hidden}
+
+/* Leave room for the active decision on portrait screens. */
+@media(max-width:760px) and (orientation:portrait){
+ body.guided-play main section:is(#discover,#register).active>.copy:not(.hero){
+  max-height:58dvh!important;padding:12px 18px max(12px,env(safe-area-inset-bottom))!important
+ }
+ body.guided-play :is(#discover,#register) .guided{gap:6px;margin:6px 0}
+ body.guided-play :is(#discover,#register) .guided>*{margin-block:2px}
+ body.guided-play :is(#discover,#register) .copy h2{margin:4px 0}
+ body.guided-play #discover .source-visual{max-height:none}
+}
+@media(max-width:760px) and (orientation:portrait) and (max-height:740px){
+ body.guided-play main #overview .copy.hero{max-height:calc(100dvh - 115px)!important;padding:15px 18px}
+ body.guided-play main #overview .copy.hero h1{font-size:36px}
+}

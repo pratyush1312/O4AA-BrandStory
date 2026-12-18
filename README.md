@@ -4,7 +4,7 @@ Use branch `partner-v3.0` for a separate preview. Leadership V2 remains on `main
 
 ## Present the renewal
 
-Guided playback is the default. Scroll once, swipe, click Continue or press →. Space pauses playback. Use the blue decision buttons at stops. Share only the customer tab. Open Presenter view for live notes and a printable 15-scene script.
+Guided playback is the default. Scroll once, swipe, select Play the renewal or press → to start. Playback continues across chapter boundaries until a decision button appears or the closing finishes. Space pauses playback. Use the blue decision buttons at stops. Share only the customer tab. Open Presenter view for live notes and a printable 15-scene script.
 
 Jump to moment → Playback switches between Guided and Explore. Use `/?mode=explore` for V2.3-style scrubbing. Reduced-motion users start in Explore unless they select Guided or use `/?mode=guided`. The preload flag `present=1` works independently.
 
