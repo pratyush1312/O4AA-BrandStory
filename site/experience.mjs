@@ -65,7 +65,7 @@ function showFilmCaption(key,frame){
   panel.querySelector('.result-line').hidden=frame<33;
  }
  if(waiting)button.disabled=sequenceCanvas.dataset.frame!==key+':'+frame;
- const signature=[beat[0],waiting,end].join('/');
+ const signature=[beat[0],waiting,end,guided&&direction].join('/');
  if(panel.dataset.beat===signature)return;
  panel.dataset.beat=signature;
  panel.querySelector('.scene-label')?.remove();
@@ -73,7 +73,7 @@ function showFilmCaption(key,frame){
  identifyBeat(key,beat,panel);
  panel.querySelector('h2').textContent=beat[1];panel.querySelector('p').textContent=beat[2];
  button.hidden=!waiting;button.textContent=waiting?gate[1]:'';
- panel.querySelector('small').textContent=waiting?'Your decision':end?'Demo complete':'Scroll to follow';
+ panel.querySelector('small').textContent=waiting?'Your decision':end?'Demo complete':guided?partnerCue():'Scroll to follow';
  panel.dataset.waiting=String(Boolean(waiting));
  panel.style.setProperty('--chapter-progress',(100*frame/filmLengths[key])+'%');
  if(key==='outcome')$('#restart-demo').hidden=!end;
@@ -88,9 +88,10 @@ function installFilmPanels(){
   panel.querySelector('.film-kicker').textContent=titles[key];
   panel.querySelector('.film-action').onclick=()=>{
    const gate=pendingGate(key);
-   if(section!==active||!gate||sequenceCanvas.dataset.frame!==key+':'+gate[0])return;
+   if(direction||section!==active||!gate||sequenceCanvas.dataset.frame!==key+':'+gate[0])return;
    opened.add(key+'-'+gate[0]);
    writeJourney(frameY(section,gate[0]+1),true);locate();
+   if(guided&&(key!=='kill'||gate[0]!==1))advance(1);
   };
   const inspect=section.querySelector('.story-inspect');if(inspect)panel.append(inspect);
   if(key==='outcome'){const restart=$('#restart-demo');restart.hidden=true;
@@ -355,17 +356,23 @@ let lastJourney='';function updateJourney(s=navigationState){
  
  
  const waiting=action&&position>=gateY(active)-1;
- const discoverPrompt=active.id==='workspace'&&s.created.includes(apps[0][1]);
+ const discoverPrompt=(!guided||!direction)&&active.id==='workspace'&&s.created.includes(apps[0][1]);
  const showDecision=waiting||discoverPrompt;
- const mode=busy?'Collecting evidence':showDecision?'Your decision':'Scroll to follow';
- const hint=discoverPrompt?'Select Discover the agent.':waiting?reason:'Stop to hold the moment. Scroll up to retrace it.';
+ const mode=busy?'Collecting evidence':showDecision?'Your decision':guided?partnerCue():'Scroll to follow';
+ const hint=guided&&!showDecision?(direction?'Pause playback':'Scroll once or press the right arrow.'):discoverPrompt?'Select Discover the agent.':waiting?reason:'Stop to hold the moment. Scroll up to retrace it.';
  document.body.style.setProperty('--overall-progress',(100*position/Math.max(1,document.documentElement.scrollHeight-innerHeight))+'%');
  const el=$('#journey-cue');el.dataset.mode=busy?'busy':showDecision?'action':'travel';document.body.classList.toggle('tour-moving',tourMoving);
- const icon=busy?'·':showDecision?'↵':'↓';if(el.querySelector('.journey-icon').textContent!==icon)el.querySelector('.journey-icon').textContent=icon;
+ const icon=guided&&direction?'Ⅱ':busy?'·':showDecision?'↵':'↓';if(el.querySelector('.journey-icon').textContent!==icon)el.querySelector('.journey-icon').textContent=icon;
  if($('#journey-mode').textContent!==mode)$('#journey-mode').textContent=mode;if($('#journey-hint').textContent!==hint)$('#journey-hint').textContent=hint;
  if(waiting&&active.querySelector('.folded'))active.querySelector('.folded .caption-toggle')?.click();
  const picker=$('#moment-picker'),scrubber=$('#moment-position');
  if(picker){picker.value=active.id;scrubber.value=Math.round(1000*clamp((position-startY(active))/Math.max(1,endY(active)-startY(active)),0,1));}
+ if(guided&&active.id==='overview'){
+  const el=$('.first-instruction'),label=direction?'Pause':'Play the renewal  →';
+  if(el.textContent!==label)el.textContent=label;
+ }
+ if(guided&&active.dataset.video in chapters&&active.querySelector('.film-caption'))showFilmCaption(active.dataset.video,filmFrame(active.dataset.video));
+ partnerControls();
  publishPresenter();
 }
 let tourMoving=false;
@@ -429,7 +436,7 @@ $$('[data-source]').forEach(b=>b.onclick=async()=>{
  showFindings(route);const s=store.snapshot(),added=s.findings.length-prev.findings.length;$('#route-status').textContent=added+' new '+(added===1?'record':'records')+' found.';}
  finally{stage.classList.remove('scanning');delete stage.dataset.scanRoute;override=null;actionBusy=false;invalidate();renderGuide(store.snapshot());}
 });
-$('#print-discovery').onclick=()=>{if(actionBusy||navigationState.discoveryPrinted)return;dispatch('printDiscovery');override=null;invalidate();};
+$('#print-discovery').onclick=()=>{if(actionBusy||navigationState.discoveryPrinted)return;dispatch('printDiscovery');override=null;invalidate();if(guided)advance(1);};
 $('#copy-receipt').onclick=async()=>{try{await navigator.clipboard.writeText(receipt(store.snapshot()));notify('Discovery receipt copied.');}catch{notify('Select and copy the readable receipt text.');}};
 $$('[data-inspect]').forEach(b=>b.onclick=()=>{inspect=b.dataset.inspect;render(store.snapshot());});
 $('#register-agent').onclick=()=>dispatch('register');
@@ -439,7 +446,7 @@ $('#registration-receipt').onclick=()=>playRegistrationPrint();
 $('#print-second').onclick=()=>playRegistrationPrint();
 $('#without').onclick=()=>dispatch('gateway',false);$('#with').onclick=()=>dispatch('gateway',true);
 $$('[data-request]').forEach(b=>b.onclick=()=>dispatch('request',b.dataset.request));$('#xaa-start').onclick=()=>dispatch('xaaStart');$('#xaa-exchange').onclick=()=>dispatch('xaaExchange');$('#xaa-read').onclick=()=>dispatch('xaaRead');$('#flag').onclick=()=>dispatch('flag');$('#revoke').onclick=()=>playKill();
-$('#reset').onclick=()=>{opened.clear();reel.clear();framesPlayed.clear();const killButton=$('#govern .film-action');if(killButton)killButton.textContent='Deactivate Aria';document.body.classList.remove('registration-print-complete','discovery-print-complete','discovery-printing');tourToken++;tourMoving=false;visited.clear();visited.add('overview');flowEpoch++;flowBusy=false;flowVisual=null;killRun++;killPlaying=false;killDone=false;killFrame=null;shotRun++;shotKey=null;shotFrame=null;shotPlaying=false;dispatch('reset');override=null;$('#scan-evidence').replaceChildren();$('#route-status').textContent='Select Browser to begin.';$$('[data-config]').forEach(b=>b.checked=false);writeJourney(startY($('#overview')),true);invalidate();};
+$('#reset').onclick=()=>{hold();opened.clear();reel.clear();framesPlayed.clear();const killButton=$('#govern .film-action');if(killButton)killButton.textContent='Deactivate Aria';document.body.classList.remove('registration-print-complete','discovery-print-complete','discovery-printing');tourToken++;tourMoving=false;visited.clear();visited.add('overview');flowEpoch++;flowBusy=false;flowVisual=null;killRun++;killPlaying=false;killDone=false;killFrame=null;shotRun++;shotKey=null;shotFrame=null;shotPlaying=false;dispatch('reset');override=null;$('#scan-evidence').replaceChildren();$('#route-status').textContent='Select Browser to begin.';$$('[data-config]').forEach(b=>b.checked=false);writeJourney(startY($('#overview')),true);invalidate();};
 $('#presenter').onclick=()=>{const win=window.open('presenter.html','o4aa-presenter','popup,width=560,height=760');if(!win)notify('Open presenter.html in a separate window.');publishPresenter(true);};
 addEventListener('resize',()=>{if(motionReady){if(active.dataset.video){sequenceCanvas.dataset.frame='';invalidate();}else draw(current);}});
 addEventListener('keydown',e=>{
@@ -447,7 +454,13 @@ addEventListener('keydown',e=>{
  if(e.shiftKey&&e.key.toLowerCase()==='i'){window.open('presenter.html#field-brief','o4aa-presenter','popup,width=560,height=760');return;}
  if(e.key.toLowerCase()==='p'&&!e.ctrlKey&&!e.metaKey)$('#presenter').click();
  if(e.altKey&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();const i=sections.indexOf(active);goTo(sections[clamp(i+(e.key==='ArrowRight'?1:-1),0,sections.length-1)]);return;}
+ if(guided&&direction&&e.key===' '&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();if(!e.repeat)hold();return;}
  if(e.altKey||e.ctrlKey||e.metaKey||(e.key===' '&&e.target.closest('button,a,summary,details')))return;
+ if(guided&&['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','PageDown','PageUp',' ','End','Home'].includes(e.key)){
+  e.preventDefault();if(e.repeat)return;
+  if(direction)return;
+  advance(['ArrowUp','ArrowLeft','PageUp','Home'].includes(e.key)||e.shiftKey?-1:1);return;
+ }
  const delta={ArrowDown:80,ArrowUp:-80,PageDown:innerHeight*.85,PageUp:-innerHeight*.85,End:innerHeight,Home:-innerHeight,' ':innerHeight*.8}[e.key];
  if(delta!==undefined){e.preventDefault();offerJourney(e.shiftKey&&e.key===' '?-delta:delta,!e.repeat);}
 });
@@ -474,7 +487,13 @@ let presenterLast='';
 function publishPresenter(force=false){
  const panel=active.querySelector('.film-caption'); const s=navigationState,action=panel?panel.querySelector('.film-action:not([hidden])'):active.querySelector('.guide-next')||active.querySelector('.copy > a.button');
  const payload={section:active.id,title:(panel||active).querySelector('h1,h2')?.textContent||'Okta for AI Agents',say:$('#cue p').textContent||cues[active.id]||'Follow the camera and explain the current action.',next:action?.textContent?.trim()||'Scroll to the next moment',mode:$('#journey-mode').textContent,detail:stopReason(active,s)||'The camera journey is ready.',identity:s.identity?.status||'Not registered',evidence:s.findings.length};
- if(panel){payload.say=panel.querySelector('p').textContent;if(active.id==='conclusion'&&!$('#restart-demo').hidden)payload.next='Demo complete · Restart demo';}const encoded=JSON.stringify(payload);if(force||encoded!==presenterLast){presenterLast=encoded;presenterChannel?.postMessage(payload);try{localStorage.setItem('o4aa-director-state',encoded);}catch{}}
+ if(panel){payload.say=panel.querySelector('p').textContent;if(active.id==='conclusion'&&!$('#restart-demo').hidden)payload.next='Demo complete · Restart demo';}
+ if(guided){
+  const decision=(active.id==='workspace'&&!direction)||(stopReason(active)&&position>=gateY(active)-1);
+  if(!decision&&payload.next!=='Demo complete · Restart demo')payload.next=direction?'Playing · Space to pause':'Scroll once or press →';
+  if(actionBusy)payload.next='Collecting evidence…';
+ }
+ const encoded=JSON.stringify(payload);if(force||encoded!==presenterLast){presenterLast=encoded;presenterChannel?.postMessage(payload);try{localStorage.setItem('o4aa-director-state',encoded);}catch{}}
 }
 if(presenterChannel)presenterChannel.onmessage=e=>{if(e.data==='ready')publishPresenter(true);};
 // Anchor to the beginning of each physical segment; do not jump over the opening of a clip.
@@ -504,16 +523,96 @@ function clearOverrides(){
 }
 // Only natural forward boundaries introduce a chapter. Seeking remains immediate.
 const chapterTitles={
- transport:['02','Register','Give Aria an identity.'],
- secure:['03','Secure','One file. Who sets the limit?'],
- 'cross-app':['04','Delegate','Whose permission does Aria need?'],
- 'return-room':['05','Govern','What if Aria goes too far?']
+ transport:['02','Register','We found Aria. Who owns it?'],
+ secure:['03','Secure','Maya needs one record. Can Aria take them all?'],
+ 'cross-app':['04','Delegate','Maya has the file. Who can approve pricing?'],
+ 'return-room':['05','Govern','The meeting is over. Why did Aria ask for the whole list?']
 };
 const intro=document.createElement('div');
 intro.id='chapter-intro';intro.hidden=true;intro.setAttribute('role','status');
 intro.innerHTML='<div><strong></strong><div class="chapter-question"></div></div>';
 document.body.append(intro);
 let introTimer;
+// A gesture starts one shot. The renderer must acknowledge every requested frame.
+const playback=$('#playback');
+const initialMode=new URLSearchParams(location.search).get('mode');
+let guided=initialMode?initialMode!=='explore':!matchMedia('(prefers-reduced-motion: reduce)').matches;
+let direction=0, nextAt=0, raf=0, wheelAt=-Infinity, swipe=0, swiped=false;
+const stopAtEnd=new Set(['campus','receipt','admin','second-receipt','secure','cross-app','meeting','return-room','govern','conclusion']);
+function limits(s){
+ const key=s.dataset.video;
+ return key?[s.dataset.hold?sequenceCounts[key]:key==='transport'?85:1,sequenceCounts[key]]:[+s.dataset.start,+s.dataset.end];
+}
+function here(s){
+ const [a,b]=limits(s);
+ return a+Math.round((b-a)*clamp((position-startY(s))/Math.max(1,endY(s)-startY(s)),0,1));
+}
+function hold(){
+ direction=0;cancelAnimationFrame(raf);raf=0;invalidate();
+}
+function stepPartner(now){
+ if(!direction)return;
+ raf=requestAnimationFrame(stepPartner);
+ if(now<nextAt||!intro.hidden||document.hidden||document.querySelector('dialog[open],#jump-menu[open]')||busyAction())return;
+ const s=currentSection(),key=s.dataset.video,n=here(s),[a,b]=limits(s);
+ if(s!==active||(key?sequenceCanvas.dataset.frame!==key+':'+n:Number(canvas.dataset.frame)!==n))return;
+ if(direction>0&&((stopReason(s)&&position>=gateY(s)-1)||(s.id==='workspace'&&!leavingDesk))){
+  hold();return;
+ }
+ if(s.id!=='workspace')leavingDesk=false;
+ const end=direction>0?b:a;
+ if(n===end){
+  if(!crossBoundary(s,direction,now)){hold();return;}
+  locate();
+ }else{
+  writeJourney(startY(s)+(endY(s)-startY(s))*(n+direction-a)/(b-a));
+  locate();
+ }
+ nextAt=now+1000/30-1;
+ const dest=currentSection(),f=here(dest);
+ if(direction>0?((stopAtEnd.has(dest.id)&&f===limits(dest)[1])||(dest.id==='workspace'&&!leavingDesk)||
+    (stopReason(dest)&&position>=gateY(dest)-1)):
+    (f===limits(dest)[0]&&dest.dataset.hold!=='true'))hold();
+}
+let leavingDesk=false;
+function advance(dir,fromButton=false){
+ if(!motionReady||direction||busyAction()||document.querySelector('dialog[open],#jump-menu[open]'))return;
+ if(dir>0&&!fromButton&&!(active.id==='workspace'&&leavingDesk)&&((stopReason(active)&&position>=gateY(active)-1)||active.id==='workspace')){
+  cueAction();return;
+ }
+ cancelGlide();clearOverrides();leavingDesk=fromButton||(active.id==='workspace'&&leavingDesk&&dir>0);
+ direction=dir;nextAt=0;invalidate();raf=requestAnimationFrame(stepPartner);
+}
+function playbackMode(){
+ hold();cancelGlide();clearIntro();
+ document.body.classList.toggle('guided-play',guided);
+ playback.value=guided?'guided':'explore';
+ $('.first-instruction').textContent=guided?'Play the renewal  →':'↓  Scroll to enter the campus';
+ $$('.film-caption').forEach(panel=>delete panel.dataset.beat);
+ if(active.dataset.video in chapters)showFilmCaption(active.dataset.video,filmFrame(active.dataset.video));
+ invalidate();
+}
+playback.onchange=()=>{guided=playback.value==='guided';$('#jump-menu').open=false;playback.blur();playbackMode()};
+function partnerCue(){
+ if(direction)return 'Pause';
+ if(active.id==='conclusion'&&here(active)===filmLengths.outcome)return 'Demo complete';
+ return 'Continue';
+}
+function bindPlayback(el){
+ el.onclick=()=>{if(guided&&el.hasAttribute('role')){if(direction)hold();else advance(1)}};
+ el.onkeydown=e=>{if(guided&&el.hasAttribute('role')&&['Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();if(!e.repeat)el.click()}};
+}
+function partnerControls(){
+ document.body.classList.toggle('moving',!!direction);
+ const el=active.querySelector('.film-caption small')||(active.id==='overview'?$('.first-instruction'):$('#journey-cue'));
+ const usable=guided&&!['Your decision','Collecting evidence','Demo complete'].includes(el.textContent.trim())&&
+  !(el.id==='journey-cue'&&el.dataset.mode!=='travel');
+ if(usable!==el.hasAttribute('role')){
+  if(usable){el.setAttribute('role','button');el.tabIndex=0}
+  else{el.removeAttribute('role');el.removeAttribute('tabindex')}
+ }
+}
+
 function clearIntro(){
  clearTimeout(introTimer);intro.hidden=true;document.body.classList.remove('introducing');
 }
@@ -645,23 +744,30 @@ function onNativeScroll(){
  // Native scrollbar/focus movement must not jump across a mandatory checkpoint.
  const delta=scrollY-expected;
  writeJourney(position);
- offerJourney(delta);
+ if(!guided)offerJourney(delta);
 }
 addEventListener('wheel',e=>{
  if(e.ctrlKey||e.metaKey||insideScrollable(e.target)||document.querySelector('dialog[open]'))return;
  if(Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
  if(e.cancelable)e.preventDefault();
+ if(guided){
+  const now=performance.now(),rest=now-wheelAt;wheelAt=now;
+  if(rest>280&&Math.abs(e.deltaY)>0)advance(Math.sign(e.deltaY));return;
+ }
  gesture(wheelPixels(e.deltaY,e.deltaMode,innerHeight));
 },{passive:false});
-addEventListener('touchstart',e=>{cancelGlide();touchPanel=insideScrollable(e.target);touchY=e.touches.length===1?e.touches[0].clientY:null;lastInputAt=-Infinity;},{passive:true});
+addEventListener('touchstart',e=>{swipe=0;swiped=false;cancelGlide();touchPanel=insideScrollable(e.target);touchY=e.touches.length===1?e.touches[0].clientY:null;lastInputAt=-Infinity;},{passive:true});
 addEventListener('touchmove',e=>{
  if(touchPanel||touchY===null||e.touches.length!==1||document.querySelector('dialog[open]'))return;
  const y=e.touches[0].clientY,delta=touchY-y;touchY=y;
- if(e.cancelable)e.preventDefault();gesture(delta);
+ if(e.cancelable)e.preventDefault();
+ if(guided){swipe+=delta;if(!swiped&&Math.abs(swipe)>26){swiped=true;advance(Math.sign(swipe))}return}
+ gesture(delta);
 },{passive:false});
 addEventListener('touchend',()=>{touchY=null;},{passive:true});
 addEventListener('visibilitychange',()=>{lastInputAt=-Infinity;});
 function goTo(section,fraction=0){
+ hold();leavingDesk=false;
  clearIntro();
  if(!section||!motionReady)return;
  if(busyAction()){notify('The current action is finishing.');return;}
@@ -693,7 +799,7 @@ $$('a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{
 const picker=$('#moment-picker'),scrubber=$('#moment-position');
 const names=['Opening','Campus entrance','Marcus’s workspace','Discovery','Discovery receipt','Evidence delivery','Security review','Registration','ISPM receipt','Agent Gateway','Delegated pricing','Renewal meeting','Audit trail','Governance','Closing'];
 sections.forEach((section,i)=>picker.add(new Option(names[i],section.id)));
-picker.onchange=()=>goTo(document.getElementById(picker.value));
+picker.onchange=()=>{goTo(document.getElementById(picker.value));$('#jump-menu').open=false;picker.blur()};
 scrubber.oninput=()=>goTo(active,Number(scrubber.value)/1000);
 const screenCreate=document.createElement('button');screenCreate.textContent='Create work item';screenCreate.onclick=()=>dispatch('create',apps[appIndex][1]);document.querySelector('.monitor-main').append(screenCreate);
 
@@ -729,7 +835,7 @@ function renderGuide(s){
  const view=stage.dataset.scanRoute||next||last||'browser';
  const group={};
  const agentCreated=s.created.includes(apps[0][1]);
- group.workspace={body:'',label:agentCreated?'Discover the agent':'Create Aria in Salesforce',act:()=>agentCreated?goTo($('#discover')):dispatch('create',apps[0][1]),cue:'Marcus creates Aria to prepare renewal cases. He keeps discount approval.'};
+ group.workspace={body:'',label:agentCreated?'Discover the agent':'Create Aria in Salesforce',act:()=>agentCreated?(guided?advance(1,true):goTo($('#discover'))):dispatch('create',apps[0][1]),cue:'Marcus creates Aria to prepare renewal cases. He keeps discount approval.'};
  group.discover={body:stepsBadge(['Browser','Endpoint','Apps'],next?discoveryOrder.indexOf(next):3)+cardVisual(view,s)+`<div class="evidence-tray" aria-label="Collected evidence">${discoveryOrder.map(k=>`<span class="${s.sources.includes(k)?'collected':''}"><i>${s.sources.includes(k)?'✓':'·'}</i>${safe(routeCards[k].heading)} <b>${s.findings.filter(r=>r.source===k).length}</b></span>`).join('')}</div>`+`<p class="guide-live" role="status">${actionBusy?safe($('#route-status').textContent):s.findings.length+' evidence records collected'}</p>`,label:actionBusy?'Collecting evidence…':next?`Scan ${routeCards[next].heading.toLowerCase()}`:'Print discovery receipt',disabled:actionBusy,act:()=>next?$(`[data-source="${next}"]`).onclick():$('#print-discovery').onclick(),cue:actionBusy?'Explain what the configured integration is collecting.':next?routeCards[next].caption+' The demo collects evidence, not permissions.':'We found different types of evidence. Print the inventory before the security team reviews it.'};
  if(s.discoveryPrinted&&!actionBusy&&!next){group.discover.label='Continue to receipt';group.discover.act=()=>goTo($('#receipt'));}
  const registered=!!s.identity,configured=s.ownerReviewed&&s.credentialConfigured&&s.connections.length>0,activated=s.identity?.status==='ACTIVE';
@@ -822,7 +928,7 @@ async function playRegistrationPrint(){
  const s=store.snapshot();
  if(!s.identity||s.identity.status!=='ACTIVE'){notify('Activate Aria before printing its identity record.');return;}
  if(!s.registrationPrinted&&!dispatch('printRegistration'))return;
- writeJourney(startY($('#second-receipt')),true);locate();
+ writeJourney(startY($('#second-receipt')),true);locate();if(guided)advance(1);
 }
 
 // A single live explanatory layer on the existing film. Each action moves a
@@ -903,6 +1009,8 @@ store.subscribe(()=>{if(active.dataset.video in filmLengths)return;const [key,nu
 attachReview(store);
 attachStory(store);
 installFilmPanels();
+for(const el of $$('.first-instruction,#journey-cue,.film-caption small'))bindPlayback(el);
+playbackMode();
 for(const section of sections){
  const panel=section.querySelector('.film-caption')||section.querySelector('.copy');
  if(!panel||section.id==='overview')continue;

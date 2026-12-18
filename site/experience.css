@@ -790,3 +790,13 @@ body.introducing main section.active :is(.copy,.film-caption),body.introducing #
 .chapter-question{max-width:19ch;margin:.35em auto 0;font-weight:650;line-height:1.03;letter-spacing:-.047em;font-size:clamp(34px,min(6vw,10vh),110px);text-wrap:balance}
 @keyframes chapter-dissolve{0%,100%{opacity:0}10%,87%{opacity:1}}
 @media(prefers-reduced-motion:reduce){#chapter-intro:not([hidden]){animation:none}}
+
+/* Partner Edition keeps the controls inside the existing scene captions. */
+body.guided-play :is(.first-instruction,#journey-cue,.film-caption small)[role=button] {pointer-events:auto;cursor:pointer;touch-action:manipulation}
+body.guided-play :is(.first-instruction,#journey-cue,.film-caption small)[role=button]:focus-visible {outline:3px solid #528cff;outline-offset:3px}
+body.guided-play .film-caption small[role=button] {color:#0059d6;min-height:30px}
+body.guided-play .film-caption.finale small[role=button] {color:white}
+body.guided-play .film-caption small[role=button]:hover {text-decoration:underline}
+body.guided-play.moving #guide-workspace {visibility:hidden}
+body.guided-play.moving #journey-cue {visibility:visible}
+body.guided-play:has(.active .film-caption) #journey-cue {visibility:hidden}
