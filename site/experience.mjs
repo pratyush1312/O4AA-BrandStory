@@ -573,6 +573,18 @@ function here(s){
 function hold(){
  direction=0;cancelAnimationFrame(raf);raf=0;invalidate();
 }
+// Forward guided playback only. Keep the original frame order and all decision gates.
+function guidedInterval(key,frame){
+ if(key==='xaa'&&frame>=196){
+  // Leave time to see both the successful read and the policy comparison.
+  return 1000/15+({209:220,233:220,240:500,249:650}[frame]??0);
+ }
+ if(key==='meeting'){
+  if(frame<=51)return 1000/15;
+  return 1000/12+(frame===73?950:frame===96?650:0);
+ }
+ return 0;
+}
 function stepPartner(now){
  if(!direction)return;
  raf=requestAnimationFrame(stepPartner);
@@ -591,8 +603,11 @@ function stepPartner(now){
   writeJourney(startY(s)+(endY(s)-startY(s))*(n+direction-a)/(b-a));
   locate();
  }
- nextAt=now+1000/30-1;
  const dest=currentSection(),f=here(dest);
+ const interval=direction>0?guidedInterval(dest.dataset.video,f):0;
+ // Correct refresh rounding only. Never catch up after a stall or a pause.
+ const rounding=now-nextAt;
+ nextAt=interval?now+interval-(rounding>=0&&rounding<17?rounding:0):now+1000/30-1;
  if(direction<0&&f===limits(dest)[0]&&dest.dataset.hold!=='true')hold();
 }
 let leavingDesk=false;
