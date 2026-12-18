@@ -574,9 +574,9 @@ function here(s){
 function hold(){
  direction=0;cancelAnimationFrame(raf);raf=0;invalidate();
 }
-// Six seconds of movement per story scene. Chapter cards and waiting
+// 5.5 seconds of movement per story scene. Chapter cards and waiting
 // for decisions are separate. Brief scan and retest feedback stays brief.
-const guidedSceneMs=6000;
+const guidedSceneMs=5500;
 const guidedScenes={
  camera:[[2,88],[90,152],[180,240]],
  transport:[[86,243]], admin:[[1,192]], second:[[2,192]],
