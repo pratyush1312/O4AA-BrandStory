@@ -574,19 +574,25 @@ function here(s){
 function hold(){
  direction=0;cancelAnimationFrame(raf);raf=0;invalidate();
 }
-// One clock for guided movement, including Discovery and reverse playback.
-// Correct display refresh rounding, but never race to recover a missed frame.
-const guidedFrameMs=1000/12;
-function nextGuidedFrame(now,previous,holdMs=0){
- const late=now-previous;
- const correction=late>=0&&late<17?late:0;
- return now+guidedFrameMs+holdMs-correction;
+// Six seconds of movement per story scene. Chapter cards and waiting
+// for decisions are separate. Brief scan and retest feedback stays brief.
+const guidedSceneMs=6000;
+const guidedScenes={
+ camera:[[2,88],[90,152],[180,240]],
+ transport:[[86,243]], admin:[[1,192]], second:[[2,192]],
+ gateway:[[2,147],[148,204],[205,337],[338,397]],
+ xaa:[[2,65],[66,124],[125,195],[196,249]],
+ meeting:[[1,96]], return:[[2,132]], kill:[[3,121]], outcome:[[1,58]]
+};
+function guidedDuration(key,frame){
+ const scene=guidedScenes[key??'camera']?.find(([a,b])=>frame>=a&&frame<=b);
+ return scene?guidedSceneMs/(scene[1]-scene[0]+1):1000/12;
 }
-// Extra reading time at the existing pricing and meeting cuts.
-function readingHold(key,frame){
- if(key==='xaa')return ({209:220,233:220,240:500,249:650})[frame]??0;
- if(key==='meeting')return frame===73?950:frame===96?650:0;
- return 0;
+function nextGuidedFrame(now,previous,duration=1000/12){
+ // Carry ordinary display rounding forward. Rebase after a delay so
+ // resuming never causes a burst of catch-up frames.
+ const late=now-previous;
+ return now+duration-(previous&&late>0&&late<Math.min(34,duration*.75)?late:0);
 }
 function stepPartner(now){
  if(!direction)return;
@@ -607,7 +613,7 @@ function stepPartner(now){
   locate();
  }
  const dest=currentSection(),f=here(dest);
- nextAt=nextGuidedFrame(now,nextAt,direction>0?readingHold(dest.dataset.video,f):0);
+ nextAt=nextGuidedFrame(now,nextAt,guidedDuration(dest.dataset.video,f));
  if(direction<0&&f===limits(dest)[0]&&dest.dataset.hold!=='true')hold();
 }
 let leavingDesk=false;
