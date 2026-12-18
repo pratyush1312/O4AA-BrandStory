@@ -415,10 +415,11 @@ let actionBusy=false;
 async function animateFrames(from,to,ms){if(matchMedia('(prefers-reduced-motion: reduce)').matches){override=to;invalidate();return;}
  if(guided){
   // Do not let a slow decode drop a frame between the three scans.
-  const stride=Math.sign(to-from),duration=ms/Math.max(1,Math.abs(to-from));
+  const stride=Math.sign(to-from);
+  let due=0;
   for(let frame=from;frame!==to;frame+=stride){
    if(active.id!=='discover'||!actionBusy)return;
-   const due=performance.now()+duration;
+   due=nextGuidedFrame(performance.now(),due);
    override=frame+stride;invalidate();
    do{await new Promise(requestAnimationFrame)}
    while(active.id==='discover'&&actionBusy&&(Number(canvas.dataset.frame)!==override||performance.now()<due));
@@ -573,16 +574,18 @@ function here(s){
 function hold(){
  direction=0;cancelAnimationFrame(raf);raf=0;invalidate();
 }
-// Forward guided playback only. Keep the original frame order and all decision gates.
-function guidedInterval(key,frame){
- if(key==='xaa'&&frame>=196){
-  // Leave time to see both the successful read and the policy comparison.
-  return 1000/15+({209:220,233:220,240:500,249:650}[frame]??0);
- }
- if(key==='meeting'){
-  if(frame<=51)return 1000/15;
-  return 1000/12+(frame===73?950:frame===96?650:0);
- }
+// One clock for guided movement, including Discovery and reverse playback.
+// Correct display refresh rounding, but never race to recover a missed frame.
+const guidedFrameMs=1000/12;
+function nextGuidedFrame(now,previous,holdMs=0){
+ const late=now-previous;
+ const correction=late>=0&&late<17?late:0;
+ return now+guidedFrameMs+holdMs-correction;
+}
+// Extra reading time at the existing pricing and meeting cuts.
+function readingHold(key,frame){
+ if(key==='xaa')return ({209:220,233:220,240:500,249:650})[frame]??0;
+ if(key==='meeting')return frame===73?950:frame===96?650:0;
  return 0;
 }
 function stepPartner(now){
@@ -604,10 +607,7 @@ function stepPartner(now){
   locate();
  }
  const dest=currentSection(),f=here(dest);
- const interval=direction>0?guidedInterval(dest.dataset.video,f):0;
- // Correct refresh rounding only. Never catch up after a stall or a pause.
- const rounding=now-nextAt;
- nextAt=interval?now+interval-(rounding>=0&&rounding<17?rounding:0):now+1000/30-1;
+ nextAt=nextGuidedFrame(now,nextAt,direction>0?readingHold(dest.dataset.video,f):0);
  if(direction<0&&f===limits(dest)[0]&&dest.dataset.hold!=='true')hold();
 }
 let leavingDesk=false;
