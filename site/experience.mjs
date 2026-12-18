@@ -199,6 +199,7 @@ async function drawSequence(key,frame){
  const wanted=filmFrame(key);
  const onPath=Number.isFinite(last)&&(frame-last)*(wanted-frame)>=0;
  if(image && version===seekVersion && active.dataset.video===key && (!(key in chapters)||frame===wanted||onPath||!Number.isFinite(last))){
+  markDrawStart();
   const bounds=stage.getBoundingClientRect(),ratio=image.width/image.height;
   const width=Math.max(bounds.width,bounds.height*ratio),height=width/ratio;
   stage.style.setProperty('--film-width',width+'px');stage.style.setProperty('--film-height',height+'px');
@@ -247,7 +248,14 @@ async function drawSequence(key,frame){
   if(action)action.disabled=false;
   stage.classList.remove('scene-loading');stage.classList.add('show-video');
   if(failure?.section===active)clearRecovery();
-  videoMetrics.frames++;invalidate();if(!sequenceQueued&&!actionBusy&&!shotPlaying&&!killPlaying&&!flowBusy&&!tourMoving)stream.prefetch(physical.frame,sequenceLast.startsWith(key+':')&&frame<Number(sequenceLast.split(':')[1])?-1:1);sequenceLast=key+':'+frame;
+  videoMetrics.frames++;invalidate();
+  // Repeated layout passes may request the in-flight frame again.
+  const superseded=sequenceQueued&&(sequenceQueued[0]!==key||sequenceQueued[1]!==frame);
+  if(!superseded&&!actionBusy&&!shotPlaying&&!killPlaying&&!flowBusy&&!tourMoving){
+   const dir=guided&&direction?direction:sequenceLast.startsWith(key+':')&&frame<Number(sequenceLast.split(':')[1])?-1:1;
+   stream.prefetch(physical.frame,key==='outcome'?-dir:dir,guided&&!!direction);
+  }
+  sequenceLast=key+':'+frame;
  }}catch(error){if(!(key in chapters)||frame===filmFrame(key))reportFailure(key,frame,error,physical.source);}
  finally{sequenceDrawing=false;if(sequenceQueued){const next=sequenceQueued;sequenceQueued=null;if(active.dataset.video===next[0]&&next[0]+':'+next[1]!==sequenceCanvas.dataset.frame)drawSequence(...next);}}
 }
@@ -308,9 +316,9 @@ function within(p,ms,label){let timer;return Promise.race([p,new Promise((_,reje
 const load=f=>motion.get(f);
 
 
-function paint(im,f){const bounds=stage.getBoundingClientRect(),ratio=16/9;const w=Math.max(bounds.width,bounds.height*ratio),h=w/ratio;const cw=Math.min(im.width,3840,Math.max(1,Math.round(w*devicePixelRatio))),ch=Math.round(cw/ratio);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.drawImage(im,0,0,canvas.width,canvas.height);const s=navigationState;if(s.discoveryPrinted)renderPrintedInventory(ctx,f,s.findings,{blankPlate:true});canvas.dataset.frame=f;document.body.classList.toggle('discovery-print-complete',f>=215&&s.discoveryPrinted);stage.dataset.marcusReady=String(active.id==='campus'&&f>=64&&f<=88);canvas.dataset.sourceWidth=im.width;stage.classList.remove('show-video');const scan=$('#spy-scan');if(guided&&!direction&&active.id==='discover')invalidate();if(scan){scan.style.left=((bounds.width-w)/2+w*.755)+'px';scan.style.top=((bounds.height-h)/2+h*.49)+'px';scan.style.width=Math.round(w*.115)+'px';scan.style.height=Math.round(w*.115)+'px';scan.hidden=f!==153;}surface.place(f);}
+function paint(im,f){markDrawStart();const bounds=stage.getBoundingClientRect(),ratio=16/9;const w=Math.max(bounds.width,bounds.height*ratio),h=w/ratio;const cw=Math.min(im.width,3840,Math.max(1,Math.round(w*devicePixelRatio))),ch=Math.round(cw/ratio);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.drawImage(im,0,0,canvas.width,canvas.height);const s=navigationState;if(s.discoveryPrinted)renderPrintedInventory(ctx,f,s.findings,{blankPlate:true});canvas.dataset.frame=f;document.body.classList.toggle('discovery-print-complete',f>=215&&s.discoveryPrinted);stage.dataset.marcusReady=String(active.id==='campus'&&f>=64&&f<=88);canvas.dataset.sourceWidth=im.width;stage.classList.remove('show-video');const scan=$('#spy-scan');if(guided&&!direction&&active.id==='discover')invalidate();if(scan){scan.style.left=((bounds.width-w)/2+w*.755)+'px';scan.style.top=((bounds.height-h)/2+h*.49)+'px';scan.style.width=Math.round(w*.115)+'px';scan.style.height=Math.round(w*.115)+'px';scan.hidden=f!==153;}surface.place(f);}
 let drawing=false,queued=null,failedOpeningFrame=null;
-async function draw(f){if(failure?.section===active&&!failure.retrying)return;if(drawing){queued=f;return;}drawing=true;const section=active;try{const im=await load(f);if(im&&!active.dataset.video&&active===section){const previous=Number(canvas.dataset.frame)||f;paint(im,f);failedOpeningFrame=null;if(failure?.section===active)clearRecovery();if(f===(override??target))motion.prefetch(f,f>=previous?1:-1);}}catch(error){failedOpeningFrame=f;(window.assetFailures??=[]).push({frame:f,path:path(f),error:error.message});if(active===section)reportFailure('opening',f,error);}finally{drawing=false;if(queued!==null){const next=queued;queued=null;if(next!==f)draw(next);}if(!active.dataset.video&&Number(canvas.dataset.frame)!==(override??target)&&(override??target)!==failedOpeningFrame)invalidate();}}
+async function draw(f){if(failure?.section===active&&!failure.retrying)return;if(drawing){queued=f;return;}drawing=true;const section=active;try{const im=await load(f);if(im&&!active.dataset.video&&active===section){const previous=Number(canvas.dataset.frame)||f;paint(im,f);failedOpeningFrame=null;if(failure?.section===active)clearRecovery();if(f===(override??target))motion.prefetch(f,f>=previous?1:-1,guided&&!!direction);}}catch(error){failedOpeningFrame=f;(window.assetFailures??=[]).push({frame:f,path:path(f),error:error.message});if(active===section)reportFailure('opening',f,error);}finally{drawing=false;if(queued!==null){const next=queued;queued=null;if(next!==f)draw(next);}if(!active.dataset.video&&Number(canvas.dataset.frame)!==(override??target)&&(override??target)!==failedOpeningFrame)invalidate();}}
 
 // Director mode: a single physical route. Mandatory actions cannot be bypassed by wheel,
 // trackpad, scrollbar, touch or keyboard. A boundary waits for the actual last frame.
@@ -419,10 +427,11 @@ async function animateFrames(from,to,ms){if(matchMedia('(prefers-reduced-motion:
   let due=0;
   for(let frame=from;frame!==to;frame+=stride){
    if(active.id!=='discover'||!actionBusy)return;
-   due=nextGuidedFrame(performance.now(),due);
    override=frame+stride;invalidate();
    do{await new Promise(requestAnimationFrame)}
-   while(active.id==='discover'&&actionBusy&&(Number(canvas.dataset.frame)!==override||performance.now()<due));
+   while(active.id==='discover'&&actionBusy&&Number(canvas.dataset.frame)!==override);
+   due=nextGuidedFrame(performance.now(),due);
+   while(active.id==='discover'&&actionBusy&&performance.now()<due)await new Promise(requestAnimationFrame);
   }
   return;
  }
@@ -574,30 +583,25 @@ function here(s){
 function hold(){
  direction=0;cancelAnimationFrame(raf);raf=0;invalidate();
 }
-// 5.5 seconds of movement per story scene. Chapter cards and waiting
-// for decisions are separate. Brief scan and retest feedback stays brief.
-const guidedSceneMs=5500;
-const guidedScenes={
- camera:[[2,88],[90,152],[180,240]],
- transport:[[86,243]], admin:[[1,192]], second:[[2,192]],
- gateway:[[2,147],[148,204],[205,337],[338,397]],
- xaa:[[2,65],[66,124],[125,195],[196,249]],
- meeting:[[1,96]], return:[[2,132]], kill:[[3,121]], outcome:[[1,58]]
-};
-function guidedDuration(key,frame){
- const scene=guidedScenes[key??'camera']?.find(([a,b])=>frame>=a&&frame<=b);
- return scene?guidedSceneMs/(scene[1]-scene[0]+1):1000/12;
-}
-function nextGuidedFrame(now,previous,duration=1000/12){
- // Carry ordinary display rounding forward. Rebase after a delay so
- // resuming never causes a burst of catch-up frames.
+// One clock across every cut. A gesture chooses direction, never speed.
+const guidedFrameMs=1000/15;
+function nextGuidedFrame(now,previous){
+ // Keep sub-refresh rounding, but discard accumulated time after a stall.
  const late=now-previous;
- return now+duration-(previous&&late>0&&late<Math.min(34,duration*.75)?late:0);
+ return (previous&&late>=-0.25&&late<17?previous:now)+guidedFrameMs;
+}
+let lastDrawStart=-Infinity;
+function markDrawStart(){
+ // Measure decoded frames at draw start, so rasterization time is not added twice.
+ if(!guided||!direction)return;
+ lastDrawStart=performance.now();
 }
 function stepPartner(now){
  if(!direction)return;
  raf=requestAnimationFrame(stepPartner);
- if(now<nextAt||!intro.hidden||document.hidden||document.querySelector('dialog[open],#jump-menu[open]')||busyAction())return;
+ // A busy browser can deliver adjacent callbacks with old timestamps.
+ if(performance.now()-lastDrawStart<guidedFrameMs*0.72)return;
+ if(now+0.25<nextAt||!intro.hidden||document.hidden||document.querySelector('dialog[open],#jump-menu[open]')||busyAction())return;
  const s=currentSection(),key=s.dataset.video,n=here(s),[a,b]=limits(s);
  if(s!==active||(key?sequenceCanvas.dataset.frame!==key+':'+n:Number(canvas.dataset.frame)!==n))return;
  if(direction>0&&((stopReason(s)&&position>=gateY(s)-1)||(s.id==='workspace'&&!leavingDesk))){
@@ -613,7 +617,12 @@ function stepPartner(now){
   locate();
  }
  const dest=currentSection(),f=here(dest);
- nextAt=nextGuidedFrame(now,nextAt,guidedDuration(dest.dataset.video,f));
+ nextAt=nextGuidedFrame(now,nextAt);
+ // Schedule camera frames on the same animation tick as film frames.
+ // Waiting for the general redraw loop would add one display refresh.
+ if(!dest.dataset.video&&!drawing&&override==null&&Number(canvas.dataset.frame)!==f){
+  current=f;void draw(f);
+ }
  if(direction<0&&f===limits(dest)[0]&&dest.dataset.hold!=='true')hold();
 }
 let leavingDesk=false;

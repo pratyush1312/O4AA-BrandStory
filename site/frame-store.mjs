@@ -74,14 +74,14 @@ export class FrameStore {
     this.epoch++;this.trimEpoch++;this.nextWindow=null;
     for(const [f,im] of this.decoded)if(!keep.includes(f)){im.close?.();this.decoded.delete(f);}
   }
-  prefetch(center,direction=1) {
+  prefetch(center,direction=1,forwardOnly=false) {
     const epoch=++this.epoch;
     // One decoder worker: rapid reverse scrolling supersedes the previous window.
-    this.nextWindow={center,direction,epoch};
+    this.nextWindow={center,direction,epoch,forwardOnly};
     if(this.prefetching)return;
     this.prefetching=true;
     (async()=>{try{while(this.nextWindow){const job=this.nextWindow;this.nextWindow=null;
-      for(const delta of [1,-1]){if(job.epoch!==this.epoch)break;
+      for(const delta of job.forwardOnly?[1,2]:[1,-1]){if(job.epoch!==this.epoch)break;
         const f=job.center+delta*job.direction;if(f>0&&f<=this.count&&(!this.pack?.pieces||this.pack.pieces.some(p=>p.blob&&f>=p.first&&f<=p.last)))await this.get(f);
       }
     }}catch(error){this.lastPrefetchError=error.message;}finally{this.prefetching=false;}})();
