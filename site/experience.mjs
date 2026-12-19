@@ -583,13 +583,48 @@ function here(s){
 function hold(){
  direction=0;cancelAnimationFrame(raf);raf=0;invalidate();
 }
-// One clock across every cut. A gesture chooses direction, never speed.
-const guidedFrameMs=1000/15;
-function nextGuidedFrame(now,previous){
- // Keep sub-refresh rounding, but discard accumulated time after a stall.
- const late=now-previous;
- return (previous&&late>=-0.25&&late<17?previous:now)+guidedFrameMs;
+// Timing cues are [story frame, milliseconds per frame]. The same camera
+// move can span many more source frames than a handoff. Ease between cues
+// rather than changing speed at a caption or reacting to wheel magnitude.
+const guidedTiming={
+ // Approach, evidence scan and printer. Let the final receipt register.
+ camera:[[1,67],[179,67],[201,52],[229,52],[240,56]],
+ // Lift the receipt promptly, then give the corridor and arrival room.
+ transport:[[85,56],[111,53],[132,55],[166,80],[202,80],[227,73],[243,60]],
+ // Collect the paper, walk to the display, settle on the ISPM dashboard.
+ admin:[[1,60],[25,51],[74,51],[110,56],[149,54],[175,68],[192,72]],
+ second:[[1,72],[28,53],[99,53],[129,60],[150,52],[172,52],[192,62]],
+ // Spend less time on the stationary wall, more on the actual handoff.
+ gateway:[[1,62],[36,61],[60,68],[133,68],[166,60],[190,60],[213,67],
+          [295,67],[317,61],[338,70],[357,77],[381,77],[397,73]],
+ // Approach Marcus, review the quote, check the badge and read the result.
+ xaa:[[1,73],[28,77],[62,77],[90,73],[124,73],[170,68],[195,74],[225,78],[249,82]],
+ // The client presentation and handshake each use fewer than 24 frames.
+ meeting:[[1,76],[18,78],[37,78],[54,83],[96,83]],
+ // Make the evidence visible before following the courier back to security.
+ return:[[1,83],[60,83],[87,73],[113,65],[132,68]],
+ kill:[[1,68],[34,65],[56,69],[78,81],[96,81],[121,79],[146,83]],
+ outcome:[[1,83],[28,72],[58,67]]
+};
+function guidedFrameTime(key,frame){
+ const cues=guidedTiming[key||'camera'];
+ if(!cues)return 1000/15;
+ for(let i=1;i<cues.length;i++){
+  const [end,to]=cues[i];
+  if(frame>end)continue;
+  const [start,from]=cues[i-1];
+  const t=clamp((frame-start)/(end-start),0,1);
+  return from+(to-from)*t*t*(3-2*t);
+ }
+ return cues.at(-1)[1];
 }
+function nextGuidedFrame(now,previous,interval=1000/15){
+ // Correct refresh rounding only. After a stall resume at the current
+ // frame without skipping ahead or accelerating to reclaim lost time.
+ const late=now-previous;
+ return (previous&&late>=-0.25&&late<17?previous:now)+interval;
+}
+let guidedIntervalMs=1000/15;
 let lastDrawStart=-Infinity;
 function markDrawStart(){
  // Measure decoded frames at draw start, so rasterization time is not added twice.
@@ -600,7 +635,7 @@ function stepPartner(now){
  if(!direction)return;
  raf=requestAnimationFrame(stepPartner);
  // A busy browser can deliver adjacent callbacks with old timestamps.
- if(performance.now()-lastDrawStart<guidedFrameMs*0.72)return;
+ if(performance.now()-lastDrawStart<guidedIntervalMs*0.72)return;
  if(now+0.25<nextAt||!intro.hidden||document.hidden||document.querySelector('dialog[open],#jump-menu[open]')||busyAction())return;
  const s=currentSection(),key=s.dataset.video,n=here(s),[a,b]=limits(s);
  if(s!==active||(key?sequenceCanvas.dataset.frame!==key+':'+n:Number(canvas.dataset.frame)!==n))return;
@@ -617,7 +652,8 @@ function stepPartner(now){
   locate();
  }
  const dest=currentSection(),f=here(dest);
- nextAt=nextGuidedFrame(now,nextAt);
+ guidedIntervalMs=guidedFrameTime(dest.dataset.video,f);
+ nextAt=nextGuidedFrame(now,nextAt,guidedIntervalMs);
  // Schedule camera frames on the same animation tick as film frames.
  // Waiting for the general redraw loop would add one display refresh.
  if(!dest.dataset.video&&!drawing&&override==null&&Number(canvas.dataset.frame)!==f){
