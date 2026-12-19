@@ -587,24 +587,22 @@ function hold(){
 // move can span many more source frames than a handoff. Ease between cues
 // rather than changing speed at a caption or reacting to wheel magnitude.
 const guidedTiming={
- // Approach, evidence scan and printer. Let the final receipt register.
- camera:[[1,67],[179,67],[201,52],[229,52],[240,56]],
- // Lift the receipt promptly, then give the corridor and arrival room.
- transport:[[85,56],[111,53],[132,55],[166,80],[202,80],[227,73],[243,60]],
- // Collect the paper, walk to the display, settle on the ISPM dashboard.
- admin:[[1,60],[25,51],[74,51],[110,56],[149,54],[175,68],[192,72]],
- second:[[1,72],[28,53],[99,53],[129,60],[150,52],[172,52],[192,62]],
- // Spend less time on the stationary wall, more on the actual handoff.
+ // Treat print, courier and admin as one trip. Keep the pickup and the
+ // walk near 30 fps, with a little extra time for the actual exchange.
+ camera:[[1,67],[179,67],[194,40],[211,34],[240,34]],
+ transport:[[85,34],[153,34],[179,39],[206,39],[231,33],[243,33]],
+ admin:[[1,33],[29,33],[48,43],[63,43],[83,34],[165,34],[192,40]],
+ second:[[1,40],[32,34],[103,37],[137,42],[169,44],[192,60]],
+ // Keep the verified access decision and the handoff in view.
  gateway:[[1,62],[36,61],[60,68],[133,68],[166,60],[190,60],[213,67],
-          [295,67],[317,61],[338,70],[357,77],[381,77],[397,73]],
- // Approach Marcus, review the quote, check the badge and read the result.
- xaa:[[1,73],[28,77],[62,77],[90,73],[124,73],[170,68],[195,74],[225,78],[249,82]],
- // The client presentation and handshake each use fewer than 24 frames.
- meeting:[[1,76],[18,78],[37,78],[54,83],[96,83]],
- // Make the evidence visible before following the courier back to security.
- return:[[1,83],[60,83],[87,73],[113,65],[132,68]],
- kill:[[1,68],[34,65],[56,69],[78,81],[96,81],[121,79],[146,83]],
- outcome:[[1,83],[28,72],[58,67]]
+          [295,67],[317,61],[338,76],[357,85],[381,85],[397,82]],
+ // Camera move to the desk, review, then the pricing decision.
+ xaa:[[1,82],[22,93],[62,93],[90,84],[124,82],[154,86],[183,83],[210,91],[233,96],[249,96]],
+ // The quote and the handshake have only 22 and 23 frames respectively.
+ meeting:[[1,96],[24,86],[38,87],[52,100],[96,100]],
+ return:[[1,100],[60,100],[82,80],[110,67],[132,75]],
+ kill:[[1,75],[34,75],[56,80],[78,92],[96,92],[121,96],[146,100]],
+ outcome:[[1,100],[28,86],[58,80]]
 };
 function guidedFrameTime(key,frame){
  const cues=guidedTiming[key||'camera'];
@@ -653,7 +651,10 @@ function stepPartner(now){
  }
  const dest=currentSection(),f=here(dest);
  guidedIntervalMs=guidedFrameTime(dest.dataset.video,f);
- nextAt=nextGuidedFrame(now,nextAt,guidedIntervalMs);
+ // Let the two pricing results read before cutting to the meeting.
+ // Only linger at their final frames, never while rewinding or seeking.
+ const readMs=direction>0&&dest.dataset.video==='xaa'?(f===240?1350:f===249?1650:0):0;
+ nextAt=nextGuidedFrame(now,nextAt,guidedIntervalMs+readMs);
  // Schedule camera frames on the same animation tick as film frames.
  // Waiting for the general redraw loop would add one display refresh.
  if(!dest.dataset.video&&!drawing&&override==null&&Number(canvas.dataset.frame)!==f){
