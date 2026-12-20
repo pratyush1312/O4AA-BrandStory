@@ -1,0 +1,23 @@
+# V3.1 private motion review
+
+This revision extends d387c465e9fd05b5f94be759b6cf425728739acf. Run `node build.mjs` on Node 22 or 24 and then `node tools/check-motion.mjs`. Serve `dist/` on localhost using `python3 -m http.server 8080 --directory dist`. Use the default guided experience, or append `?present=1` to preload before presenting. The original manual Explore path remains available.
+
+The original WebPs are still the only story anchors. Guided playback shows extra pictures from motion30 between these anchors at 30 Hz. Actions, intro cards, holds at decisions, camera cuts and a brief original-frame interval at handshake contact are intentional. A late frame can extend playback on slow hardware. Inspect window.o4aaCadence for target rate, inserted pictures, waits and fallbacks. The counts of extra pictures differ by display tier in the build inventory because it includes several opening resolutions.
+
+The normal build uses the prepared packs and requires no model, Python packages, or machine learning service. To regenerate only when editing timing or source material, use a fresh checkout after running the normal build. Install tools/requirements-motion.txt in a separate Python 3.12 environment, run `python tools/interpolate.py`, then `node tools/pack.mjs` and repeat the build and timing checks. Use an empty .interpolation cache when changing the source or timeline. Remove stale unreferenced motion30 packs after regeneration. The generation script fetches pinned RIFE 4.9 weights from https://huggingface.co/edgetools/rife on first use. It works locally and does not send frames out. Cached weights and rendered image files are excluded from Git. Review new cuts and hand movement before sharing.
+
+For browser QA, use the production build locally. Exercise creation, the three discovery scans, registration and printed receipt, Gateway, pricing, meeting, governance, deactivation, retest and conclusion. Check for DENY on the retest, try duplicate wheel inputs at decisions, and verify manual Explore, reduced motion, pause and reverse separately.
+
+## Pacing review
+
+The guided motion packs use site/timing.mjs to set the duration of each shot. tools/spacing.mjs distributes that time across the images in a shot. The final pricing door previously had a separate three-second allowance for reading the two result captions. That allowance is removed. The final doorway now has approximately two seconds of motion, including both captions. Pause remains available for reading. The chapter prompt and decisions retain their original behavior.
+
+Check the elapsed time between events as well as the playback rate. In a preloaded desktop run, measure from the first frame of the folder delivery (gateway 338) through the first desk review frame (xaa 66), including the Delegate chapter title. The expected time is about 9.5 seconds. Check xaa 234 to meeting 1 for the doorway. The meeting through the handshake should still take about 9 seconds. Review facial detail, the folder, fingers at contact, and camera moves at the cuts in the exported recording. Seek to the Governance chapter and confirm the audit remains legible and each security action still waits for input.
+
+## Frame spacing and verification
+
+A few source pairs are byte-identical. Interpolating between identical frames would repeat the same picture for several ticks, so guided mode uses the first step toward the next distinct picture in place of the redundant copy. A third optional entry in a motion slot points to that step. Original files and the event sequence are unchanged. The two matching frames immediately before a camera cut each get one tick because there is no safe forward interpolation. Manual Explore keeps the original frames.
+
+The meeting mixes short and long movements between exposures. Shot-specific weights allocate extra ticks to the larger moves within the same shot. An edit or first hand contact uses one tick with no invented transition. The build checks source equality for each substitution, exact slot addresses and shot durations. It rejects blends across the protected camera cuts.
+
+When reviewing playback, examine the final captured images. A consistent average update rate can hide several repeated frames or a sudden jump. At 30 updates per second, inspect any in-motion hold of 83 ms or longer. Check frame intervals for the pricing badge, door, file transfer, meeting and handshake individually. Also check the transition into audit, the return to security and the final retest. Exclude intentional stops for buttons, title cards and stationary dashboard states. Review the visible result at the target device resolution before releasing it.

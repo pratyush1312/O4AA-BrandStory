@@ -1,0 +1,18 @@
+Okta for AI Agents  |  Partner Edition V3.1
+Local review build
+
+This archive includes the complete source and the prepared frame packs. No Git checkout,
+accounts, generation tools or paid services are required to run the demo.
+
+Using Node.js 22 or 24 and Python 3, open a terminal in the extracted folder and run
+
+  node build.mjs
+  node tools/check-motion.mjs
+  python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
+
+Open http://127.0.0.1:8080/ for the normal progressive start.
+Open http://127.0.0.1:8080/?present=1 to preload the presentation before starting.
+Press Ctrl+C in the terminal to stop the local server.
+
+This is a local review copy. The hosting and branch instructions in the inherited
+repository documentation refer to earlier releases. No deployment is needed.

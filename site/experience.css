@@ -697,7 +697,7 @@ body main .hero h1{font-size:clamp(40px,5.2vw,86px)}
 }
 @media(max-height:520px) and (orientation:landscape){body{--bar:42px;--rail:29vw}body main section.active>:is(.copy:not(.hero),.film-caption){bottom:7px!important;padding:10px!important;max-height:calc(100dvh - 50px)!important}body main .film-caption h2{font-size:20px}}
 @media(prefers-reduced-motion:reduce){body .beckon{animation:none;outline:3px solid #75aaff}}
-body>header:after{content:'';position:absolute;bottom:0;left:0;width:var(--overall-progress,0%);height:2px;background:#2357ce}
+body>header:after{content:'';position:absolute;bottom:0;left:0;width:100%;height:2px;background:#2357ce;transform-origin:left;transform:scaleX(var(--overall-progress,0))}
 body .caption-toggle{position:absolute;right:9px;top:8px;width:29px;height:29px;padding:0!important;border:0;border-radius:50%;font:20px/1 Arial;color:#495873;background:transparent}
 body .caption-toggle:hover,body .caption-toggle:focus-visible{background:#e4e9f2}
 body .copy .eyebrow,body .film-kicker{padding-right:24px}
@@ -815,3 +815,8 @@ body.guided-play:has(.active .film-caption) #journey-cue {visibility:hidden}
  body.guided-play main #overview .copy.hero{max-height:calc(100dvh - 115px)!important;padding:15px 18px}
  body.guided-play main #overview .copy.hero h1{font-size:36px}
 }
+
+/* Keep moving footage on a separate layer from the fixed controls. During
+   playback the near-opaque card need not resample the moving background. */
+body.guided-play.moving #stage :is(#camera,#motion-sequence){will-change:transform}
+body.guided-play.moving main section.active>:is(.copy:not(.hero),.film-caption){backdrop-filter:none}

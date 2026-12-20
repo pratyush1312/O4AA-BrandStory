@@ -13,7 +13,8 @@ export function attachWorkstationSurface(frameElement, tools, evidence, onSelect
  tools.forEach(([name],i)=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=()=>onSelect(i);tabs.append(b);});select(0);
  const width=740,height=416;
  function place(frame){
-  current=frame;const corners=monitorCorners[frame];const shown=corners&&frame>=99&&frame<=141;
+  current=frame;const base=Math.floor(frame),t=frame-base,left=monitorCorners[base],right=monitorCorners[base+1];
+  const corners=!t||!left||!right?left:left.map((p,i)=>p.map((v,j)=>v+(right[i][j]-v)*t));const shown=corners&&frame>=99&&frame<=141;
   display.hidden=!shown;if(!shown)return;
   const w=parent.clientWidth,h=parent.clientHeight;
   const rw=Math.max(w,h*16/9),rh=rw*9/16;

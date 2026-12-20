@@ -4,3 +4,5 @@
 /site/media/packs/pricing-room.bin
 /site/media/packs/xaa-story.bin
 /dist/
+/.interpolation/
+/tools/__pycache__/

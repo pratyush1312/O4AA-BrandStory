@@ -1,3 +1,4 @@
+import {motionTrack,tickMs} from './inbetweens.mjs';
 import {governDisplay} from './media/govern-display.mjs';
 import {chapters,filmLengths,filmSource,makeReel,storyBeat} from './renewal-film.mjs';
 import {displayTracks} from './media/display-tracks.mjs';
@@ -7,7 +8,7 @@ import {attachStory} from './story.mjs';
 import {attachReview} from './review-context.mjs';
 import {createStore,receipt} from './state.mjs';
 import {records} from './discovery-engine.mjs';
-import {renderPrintedInventory} from './media/paper.js';
+import {renderPrintedInventory,printTexture} from './media/paper.js';
 import {attachWorkstationSurface} from './screen.mjs';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const store=createStore();window.o4aa=store;
@@ -23,8 +24,12 @@ store.subscribe(state=>{
  }
 });
 let navigationState=store.snapshot();store.subscribe(s=>{navigationState=s;});
-const canvas=$('#camera'),ctx=canvas.getContext('2d'),sections=$$('main section');
-const stage=$('#stage'),sequenceCanvas=$('#motion-sequence'),filmBuffer=document.createElement('canvas'),sequenceContext=filmBuffer.getContext('2d'),displayContext=sequenceCanvas.getContext('2d');
+// A compositor can coalesce a canvas-only update between two scrolls.
+// Ask for low-latency presentation. Keep the photo and every overlay on
+// the same canvas in one task. Browsers without this hint use normal 2D.
+const filmOptions={alpha:false,desynchronized:true};
+const canvas=$('#camera'),ctx=canvas.getContext('2d',filmOptions),sections=$$('main section');
+const stage=$('#stage'),sequenceCanvas=$('#motion-sequence'),sequenceContext=sequenceCanvas.getContext('2d',filmOptions);
 const sequenceCounts={transport:243,admin:192,second:192,...filmLengths};
 const reel=makeReel(store), opened=new Set();
 const framesPlayed=new Map();
@@ -55,8 +60,10 @@ function showFilmCaption(key,frame){
  const beat=storyBeat(key,frame),panel=active.querySelector('.film-caption');if(!beat||!panel)return;
  const gate=pendingGate(key),waiting=gate&&gate[0]===frame&&decisionReady(),button=panel.querySelector('.film-action');
  const end=key==='outcome'&&frame===filmLengths.outcome;
- panel.style.setProperty('--chapter-progress',(100*frame/filmLengths[key])+'%');
- panel.dataset.frame=frame;
+ if(panel.dataset.frame!==String(frame)){
+  panel.style.setProperty('--chapter-progress',(100*frame/filmLengths[key])+'%');
+  panel.dataset.frame=frame;
+ }
  if(key==='outcome'){
   panel.classList.toggle('finale',frame>=33);
   panel.classList.remove('folded');
@@ -105,6 +112,8 @@ let packManifest={};
 const sequences={},preparing={},sequenceFailed=new Set(),videoMetrics=window.o4aaVideoMetrics={ready:[],frames:0,errors:[]};
 // Load only the next needed pack; never block the opening on unrelated footage.
 // Follow the actual reel, excluding unused alternate cuts and opening tiers.
+let inserts;
+const cadence=window.o4aaCadence={target:30,inserted:0,fallbacks:0,waits:0};
 const presentationMode=new URLSearchParams(location.search).get('present')==='1';
 function playbackOrder(){
  const keys=new Set();
@@ -148,7 +157,7 @@ function ensureSequence(key){
     if(!packManifest[key])throw Error('Missing indexed film '+key);
    }
    const count=packManifest[key].frames;
-   const stream=new FrameStore({url:n=>`media/sequence/${key}/${String(n).padStart(4,'0')}.webp`,count,pack:packManifest[key],maxDecoded:3});
+   const stream=new FrameStore({url:n=>`media/sequence/${key}/${String(n).padStart(4,'0')}.webp`,count,pack:packManifest[key],maxDecoded:4});
    await stream.prepare();sequences[key]=stream;
    videoMetrics.ready.push({key,frames:count,bytes:stream.metrics.bytes});invalidate();return stream;
  }catch(e){videoMetrics.lastLoadError=e.message;return null;}
@@ -178,6 +187,7 @@ function reportFailure(key,frame,error,source){
 }
 retryButton.onclick=retryFrame;
 let seekVersion=0;
+let lastFilmStream=null;
 let sequenceDrawing=false,sequenceQueued=null,sequenceLast='',killFrame=null,killPlaying=false,killDone=false,killRun=0,shotKey=null,shotFrame=null,shotPlaying=false,shotRun=0,printingVideo=false;
 async function drawSequence(key,frame){
  if(failure?.section===active && !failure.retrying)return;
@@ -192,7 +202,13 @@ async function drawSequence(key,frame){
  const stock=key==='second'&&frame>=130;
  if(stock)physical={source:'opening-camera',frame:185+Math.round((frame-130)*55/62)};
  if(physical.source==='campus-exit')physical={source:'opening-camera',frame:59-physical.frame};
- try{const stream=physical.source==='opening-camera'?motion:await ensureSequence(physical.source);if(!stream)throw Error('Media pack unavailable: '+physical.source);const image=await stream.get(physical.frame);// Continuous wheel input can advance faster than image decoding. Present
+ try{const stream=physical.source==='opening-camera'?motion:(sequences[physical.source]||await ensureSequence(physical.source));if(!stream)throw Error('Media pack unavailable: '+physical.source);let image=await stream.get(physical.frame);
+ let bridged=false;
+ if(guided&&direction&&inserts.span(key,frame)?.[2]){
+  const replacement=await inserts.replacement(key,frame,direction);
+  if(replacement){image=replacement;bridged=true;}
+ }
+ // Continuous wheel input can advance faster than image decoding. Present
  // completed frames along the current path, then service the newest request.
  const shown=sequenceCanvas.dataset.frame?.split(':');
  const last=shown?.[0]===key?Number(shown[1]):NaN;
@@ -200,30 +216,131 @@ async function drawSequence(key,frame){
  const onPath=Number.isFinite(last)&&(frame-last)*(wanted-frame)>=0;
  if(image && version===seekVersion && active.dataset.video===key && (!(key in chapters)||frame===wanted||onPath||!Number.isFinite(last))){
   markDrawStart();
+  if(guided)inserts.prime(key,direction<0?frame-1:frame,direction||1);
+  renderFilmImage(image,key,frame,physical,stock,0,bridged);
+  sequenceCanvas.dataset.frame=key+':'+frame;
+  const action=active.querySelector('.film-action:disabled');
+  if(action)action.disabled=false;
+  // Keep the camera underneath the first opaque film paint. Chrome may
+  // promote the second canvas one refresh after it changes from display:none.
+  if(!stage.classList.contains('show-video')){
+   canvas.style.display='block';
+   canvas.style.visibility='visible';
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    canvas.style.removeProperty('display');
+    canvas.style.removeProperty('visibility');
+   }));
+  }
+  stage.classList.remove('scene-loading');stage.classList.add('show-video');
+  if(failure?.section===active)clearRecovery();
+  videoMetrics.frames++;
+  // Guided playback already located this position on the current tick.
+  // Recheck on the following paint only where the image unlocks a control.
+  if(!guided||!direction||frame===sequenceCounts[key]||frame===pendingGate(key)?.[0])invalidate();
+  // The second printer switches to the opening camera at 130, inside
+  // the chapter. Decode the first pictures ahead of the cut and prepare
+  // the dynamic ink before the paper moves. Keep the normal draw fallback.
+  if(guided&&direction===1&&key==='second'&&frame===121){
+   void motion.warm(185,187).catch(()=>{});
+   if(navigationState.registrationPrinted&&navigationState.identity){
+    printTexture([],{...navigationState.identity,scopes:navigationState.connections});
+   }
+  }
+  // Prepare the next camera cut while this shot is playing. Reuse the
+  // same bounded store on entry. A failed warm-up never bypasses a retry.
+  if(guided&&direction===1&&key==='kill'){
+   if(frame===90){
+    void ensureSequence('xaa-story').then(track=>track?.warm(289,291)).catch(()=>{});
+   }
+   // The outro uses the opening pack in reverse, starting at frame 58.
+   if(frame===139){
+    void motion.warm(56,58).catch(()=>{});
+    inserts.prime('outcome',1,1);
+   }
+  }
+  if(guided&&direction===1&&key==='gateway'&&frame===44){
+   const direct=sequences['film-direct'];
+   if(direct)void direct.warm(1,3).catch(()=>{});
+  }
+  if(guided&&direction===1&&frame===sequenceCounts[key]-7){
+   const next=sections[sections.indexOf(active)+1];
+   if(next?.dataset.video&&next.dataset.video!==key&&!next.dataset.hold){
+    const k=next.dataset.video;
+    const first=filmSource(k,limits(next)[0]);
+    const ahead=sequences[first.source];
+    if(ahead)void ahead.warm(first.frame,first.frame+(k==='gateway'?2:1)).catch(()=>{});
+    inserts.prime(k,limits(next)[0],1);
+   }
+  }
+  const superseded=sequenceQueued&&(sequenceQueued[0]!==key||sequenceQueued[1]!==frame);
+  if(!superseded&&!actionBusy&&!shotPlaying&&!killPlaying&&!flowBusy&&!tourMoving){
+   const dir=guided&&direction?direction:sequenceLast.startsWith(key+':')&&frame<Number(sequenceLast.split(':')[1])?-1:1;
+   stream.prefetch(physical.frame,key==='outcome'?-dir:dir,guided&&!!direction,stream===motion&&!stock&&key!=='outcome'?2:3);
+  }
+  // Logical chapters span multiple physical packs. Release the last
+  // decoded window at a real cut, including cuts within a chapter. Keep
+  // compressed bytes for instant rewind and leave the next warm pack alone.
+  if(lastFilmStream&&lastFilmStream!==stream&&(lastFilmStream!==motion||key==='gateway'))lastFilmStream.trim();
+  lastFilmStream=stream;
+  sequenceLast=key+':'+frame;
+ }}catch(error){if(!(key in chapters)||frame===filmFrame(key))reportFailure(key,frame,error,physical.source);}
+ finally{sequenceDrawing=false;if(sequenceQueued){const next=sequenceQueued;sequenceQueued=null;if(active.dataset.video===next[0]&&next[0]+':'+next[1]!==sequenceCanvas.dataset.frame)drawSequence(...next);}}
+}
+// Only the open case needs extra local contrast. Work on the card area
+// at source resolution, leaving the camera and the original packs alone.
+let cardContext;
+function clarifyCards(image,cw,ch,strength){
+ if(!cardContext){
+  const patch=document.createElement('canvas');
+  patch.width=768;patch.height=368;
+  cardContext=patch.getContext('2d',{willReadFrequently:true,alpha:false});
+ }
+ const c=cardContext,w=c.canvas.width,h=c.canvas.height,x=270,y=352;
+ c.drawImage(image,x,y,w,h,0,0,w,h);
+ const pixels=c.getImageData(0,0,w,h),data=pixels.data,row=w*4;
+ const src=new Uint8Array(data);
+ // Bound luminance boost to avoid bright outlines. Feather the margins.
+ for(let j=2;j<h-2;j++){
+  const gain=strength*Math.min(1,j/32,(h-j)/16)*0.17;
+  for(let k=2,i=j*row+8;k<w-2;k++,i+=4){
+   const g=i+1;
+   const contrast=4*src[g]-src[g-8]-src[g+8]-src[g-row*2]-src[g+row*2];
+   const d=Math.max(-20,Math.min(20,contrast*gain))*Math.min(1,k/32,(w-k)/32);
+   data[i]+=d;data[g]+=d;data[g+1]+=d;
+  }
+ }
+ c.putImageData(pixels,0,0);
+ sequenceContext.drawImage(c.canvas,x*cw/image.width,y*ch/image.height,w*cw/image.width,h*ch/image.height);
+}
+function renderFilmImage(image,key,frame,physical,stock,fraction,bridged=false){
   const bounds=stage.getBoundingClientRect(),ratio=image.width/image.height;
   const width=Math.max(bounds.width,bounds.height*ratio),height=width/ratio;
-  stage.style.setProperty('--film-width',width+'px');stage.style.setProperty('--film-height',height+'px');
+  if(stage.style.getPropertyValue('--film-width')!==width+'px')stage.style.setProperty('--film-width',width+'px');
+  if(stage.style.getPropertyValue('--film-height')!==height+'px')stage.style.setProperty('--film-height',height+'px');
   // A caption can change height after the frame is painted. Use a stable
   // portrait raster so revisiting a shot reproduces the same pixels.
   const rasterWidth=innerWidth<=760?Math.max(innerWidth,innerHeight*ratio):width;
   const cw=Math.min(image.width,3840,Math.max(1,Math.round(rasterWidth*devicePixelRatio))),ch=Math.round(cw/ratio);
-  const plain=physical.source!=='gateway-story'&&key!=='kill'&&key!=='second';
-  if(!plain){
-  if(filmBuffer.width!==cw||filmBuffer.height!==ch){filmBuffer.width=cw;filmBuffer.height=ch;}
+  // Draw the photo and any ink in one synchronous pass. The browser
+  // composites the result only after this task, so no full-frame copy is needed.
+  if(sequenceCanvas.width!==cw||sequenceCanvas.height!==ch){sequenceCanvas.width=cw;sequenceCanvas.height=ch;}
   sequenceContext.drawImage(image,0,0,cw,ch);
-  }
+  if(key==='return'&&frame>=35&&frame<=60&&image.width===1280&&image.height===720)
+   clarifyCards(image,cw,ch,Math.min(1,(frame+fraction-35)/8));
   const focal=key==='xaa'?
     (frame<20?'50%':frame<=48?(95-(frame-20)*1.12)+'%':frame<125?Math.max(29,64-(frame-48)*.88)+'%':frame<148?'36%':frame<=180?(44-(frame-148)*0.32)+'%':frame<=209?'29%':frame<=232?'55%':'50%'):
     key==='meeting'&&frame<=96?(frame>=86?'73%':frame>=74?'39%':frame>=32&&frame<=51?'88%':frame>=12&&frame<=31?'77%':'50%'):
    physical.source==='gateway-story'?'39%':physical.source==='film-review'?'57%':'50%';
-  stage.style.setProperty('--portrait-focus',focal);
+  if(stage.style.getPropertyValue('--portrait-focus')!==focal)stage.style.setProperty('--portrait-focus',focal);
   if(key in filmLengths){
-   reel.sync(key,frame);showFilmCaption(key,frame);
+   if(!fraction){reel.sync(key,frame);showFilmCaption(key,frame);}
    if(physical.source==='gateway-story')paintWallOutcome(key,physical.frame,cw,ch,image);
   }
 
   if(key==='kill'&&(frame<=3||frame>=97)){
-   const [l,t,r,b]=frame>=97?governDisplay[frame-97]:[340,173,607,336];
+   const rect=frame>=97?governDisplay[frame-97]:[340,173,607,336];
+   const next=frame>=97&&governDisplay[frame-96];
+   const [l,t,r,b]=fraction&&next?rect.map((v,i)=>v+(next[i]-v)*fraction):rect;
    const w=r-l,h=b-t,c=sequenceContext;c.save();c.scale(cw/945,ch/540);
    c.beginPath();c.rect(l+4,t+4,w-8,h-8);c.clip();c.fillStyle='#e0eaf2';c.font='600 '+h*.075+'px Arial';
    c.fillText('SECURITY REVIEW',l+w*.07,t+h*.24);
@@ -232,32 +349,23 @@ async function drawSequence(key,frame){
   }
   if(key==='second'){
    if(stock && navigationState.registrationPrinted && navigationState.identity){
-    renderPrintedInventory(sequenceContext,physical.frame,[],{blankPlate:true,identity:{
+    // A bridged exposure is already one step beyond the original. Keep
+    // the receipt text attached to the sheet between real exposures.
+    const span=inserts?.span(key,frame);
+    const inkStep=(bridged||(fraction&&span?.[2]))?(1+fraction*span[0])/(span[0]+1):fraction;
+    renderPrintedInventory(sequenceContext,physical.frame+inkStep,[],{blankPlate:true,identity:{
       ...navigationState.identity,scopes:navigationState.connections
     }});
    }
-   document.body.classList.toggle('registration-print-complete',frame>=170);
    const card=$('#second-receipt .copy');
+   const cue=frame<130?'walk':frame<170?'feed':frame<173?'printed':'ready';
+   document.body.classList.toggle('registration-print-complete',frame>=170);
+   if(card.dataset.printCue===cue)return;
+   card.dataset.printCue=cue;
    card.querySelector('h2').textContent=frame<130?'From review to receipt':frame<173?'One identity on paper':'Aria is ready for Maya';
    card.querySelector('h2 + p').textContent=frame<130?'The administrator leaves the inventory screen and walks to the printer. Aria now has an owner and approved read-only access.':frame<173?'The identity receipt feeds out of the printer. It records the access security just approved.':'The printed record ties Aria to Marcus and its approved reads. Follow the renewal to Maya’s desk.';
   }
-  if(sequenceCanvas.width!==cw||sequenceCanvas.height!==ch){sequenceCanvas.width=cw;sequenceCanvas.height=ch;}
-  displayContext.drawImage(plain?image:filmBuffer,0,0,cw,ch);
-  sequenceCanvas.dataset.frame=key+':'+frame;
-  const action=active.querySelector('.film-action:disabled');
-  if(action)action.disabled=false;
-  stage.classList.remove('scene-loading');stage.classList.add('show-video');
-  if(failure?.section===active)clearRecovery();
-  videoMetrics.frames++;invalidate();
-  // Repeated layout passes may request the in-flight frame again.
-  const superseded=sequenceQueued&&(sequenceQueued[0]!==key||sequenceQueued[1]!==frame);
-  if(!superseded&&!actionBusy&&!shotPlaying&&!killPlaying&&!flowBusy&&!tourMoving){
-   const dir=guided&&direction?direction:sequenceLast.startsWith(key+':')&&frame<Number(sequenceLast.split(':')[1])?-1:1;
-   stream.prefetch(physical.frame,key==='outcome'?-dir:dir,guided&&!!direction);
-  }
-  sequenceLast=key+':'+frame;
- }}catch(error){if(!(key in chapters)||frame===filmFrame(key))reportFailure(key,frame,error,physical.source);}
- finally{sequenceDrawing=false;if(sequenceQueued){const next=sequenceQueued;sequenceQueued=null;if(active.dataset.video===next[0]&&next[0]+':'+next[1]!==sequenceCanvas.dataset.frame)drawSequence(...next);}}
+
 }
 // Draw light emitted by the two filmed displays. Both bezels and the
 // foreground silhouette remain part of the source photography.
@@ -316,9 +424,11 @@ function within(p,ms,label){let timer;return Promise.race([p,new Promise((_,reje
 const load=f=>motion.get(f);
 
 
-function paint(im,f){markDrawStart();const bounds=stage.getBoundingClientRect(),ratio=16/9;const w=Math.max(bounds.width,bounds.height*ratio),h=w/ratio;const cw=Math.min(im.width,3840,Math.max(1,Math.round(w*devicePixelRatio))),ch=Math.round(cw/ratio);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.drawImage(im,0,0,canvas.width,canvas.height);const s=navigationState;if(s.discoveryPrinted)renderPrintedInventory(ctx,f,s.findings,{blankPlate:true});canvas.dataset.frame=f;document.body.classList.toggle('discovery-print-complete',f>=215&&s.discoveryPrinted);stage.dataset.marcusReady=String(active.id==='campus'&&f>=64&&f<=88);canvas.dataset.sourceWidth=im.width;stage.classList.remove('show-video');const scan=$('#spy-scan');if(guided&&!direction&&active.id==='discover')invalidate();if(scan){scan.style.left=((bounds.width-w)/2+w*.755)+'px';scan.style.top=((bounds.height-h)/2+h*.49)+'px';scan.style.width=Math.round(w*.115)+'px';scan.style.height=Math.round(w*.115)+'px';scan.hidden=f!==153;}surface.place(f);}
+function paint(im,f,fraction=0){if(!fraction){markDrawStart();if(guided)inserts?.prime('camera',direction<0?f-1:f,direction||1);}const bounds=stage.getBoundingClientRect(),ratio=16/9;const w=Math.max(bounds.width,bounds.height*ratio),h=w/ratio;const cw=Math.min(im.width,3840,Math.max(1,Math.round(w*devicePixelRatio))),ch=Math.round(cw/ratio);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.drawImage(im,0,0,canvas.width,canvas.height);const s=navigationState;if(s.discoveryPrinted)renderPrintedInventory(ctx,f+fraction,s.findings,{blankPlate:true});if(!fraction)canvas.dataset.frame=f;document.body.classList.toggle('discovery-print-complete',f>=215&&s.discoveryPrinted);stage.dataset.marcusReady=String(active.id==='campus'&&f>=64&&f<=88);canvas.dataset.sourceWidth=im.width;stage.classList.remove('show-video');const scan=$('#spy-scan');if(guided&&!direction&&active.id==='discover')invalidate();if(scan){scan.style.left=((bounds.width-w)/2+w*.755)+'px';scan.style.top=((bounds.height-h)/2+h*.49)+'px';scan.style.width=Math.round(w*.115)+'px';scan.style.height=Math.round(w*.115)+'px';scan.hidden=f!==153;}surface.place(f+fraction);}
 let drawing=false,queued=null,failedOpeningFrame=null;
-async function draw(f){if(failure?.section===active&&!failure.retrying)return;if(drawing){queued=f;return;}drawing=true;const section=active;try{const im=await load(f);if(im&&!active.dataset.video&&active===section){const previous=Number(canvas.dataset.frame)||f;paint(im,f);failedOpeningFrame=null;if(failure?.section===active)clearRecovery();if(f===(override??target))motion.prefetch(f,f>=previous?1:-1,guided&&!!direction);}}catch(error){failedOpeningFrame=f;(window.assetFailures??=[]).push({frame:f,path:path(f),error:error.message});if(active===section)reportFailure('opening',f,error);}finally{drawing=false;if(queued!==null){const next=queued;queued=null;if(next!==f)draw(next);}if(!active.dataset.video&&Number(canvas.dataset.frame)!==(override??target)&&(override??target)!==failedOpeningFrame)invalidate();}}
+async function draw(f){if(failure?.section===active&&!failure.retrying)return;if(drawing){queued=f;return;}drawing=true;const section=active;try{const im=await load(f);if(im&&!active.dataset.video&&active===section){const previous=Number(canvas.dataset.frame)||f;paint(im,f);
+ if(guided&&direction===1&&f===233&&sequences.transport)void sequences.transport.warm(85,86).catch(()=>{});
+ failedOpeningFrame=null;if(failure?.section===active)clearRecovery();if(f===(override??target))motion.prefetch(f,f>=previous?1:-1,guided&&!!direction);}}catch(error){failedOpeningFrame=f;(window.assetFailures??=[]).push({frame:f,path:path(f),error:error.message});if(active===section)reportFailure('opening',f,error);}finally{drawing=false;if(queued!==null){const next=queued;queued=null;if(next!==f)draw(next);}if(!active.dataset.video&&Number(canvas.dataset.frame)!==(override??target)&&(override??target)!==failedOpeningFrame)invalidate();}}
 
 // Director mode: a single physical route. Mandatory actions cannot be bypassed by wheel,
 // trackpad, scrollbar, touch or keyboard. A boundary waits for the actual last frame.
@@ -357,6 +467,16 @@ function frameY(section,frame){
  const count=sequenceCounts[section.dataset.video]??1;
  return startY(section)+(endY(section)-startY(section))*(frame-1)/Math.max(1,count-1);
 }
+// Keep the visible playhead on the same clock as the pictures. In a slow
+// shot several pictures can share one decision position. Only advance the
+// bar between them, never the scroll position, permissions or controls.
+let insertProgress=null;
+const journeyHeader=$('header');
+function paintProgress(y,extent){
+ const progress=String(clamp(y/Math.max(1,extent),0,1));
+ if(journeyHeader.style.getPropertyValue('--overall-progress')!==progress)
+  journeyHeader.style.setProperty('--overall-progress',progress);
+}
 let lastJourney='';function updateJourney(s=navigationState){
  const reason=stopReason(active,s),busy=actionBusy||shotPlaying||killPlaying||flowBusy||tourMoving;
  const action=!!reason, end=visualAtEnd(active);
@@ -368,13 +488,21 @@ let lastJourney='';function updateJourney(s=navigationState){
  const showDecision=waiting||discoverPrompt;
  const mode=busy?'Collecting evidence':showDecision?'Your decision':guided?partnerCue():'Scroll to follow';
  const hint=guided&&!showDecision?(direction?'Pause playback':'Scroll once or press the right arrow.'):discoverPrompt?'Select Discover the agent.':waiting?reason:'Stop to hold the moment. Scroll up to retrace it.';
- document.body.style.setProperty('--overall-progress',(100*position/Math.max(1,document.documentElement.scrollHeight-innerHeight))+'%');
+ const extent=document.documentElement.scrollHeight-innerHeight;
+ // Cache layout only until the next original frame or resize. Interpolated
+ // pictures only move the progress transform, with no scroll geometry reads.
+ insertProgress=null;
+ if(guided&&direction&&!active.dataset.hold){
+  const [lo,hi]=limits(active),start=startY(active);
+  if(hi>lo)insertProgress={section:active,start,lo,hi,extent,perFrame:(endY(active)-start)/(hi-lo)};
+ }
+ paintProgress(position,extent);
  const el=$('#journey-cue');el.dataset.mode=busy?'busy':showDecision?'action':'travel';document.body.classList.toggle('tour-moving',tourMoving);
  const icon=guided&&direction?'Ⅱ':busy?'·':showDecision?'↵':'↓';if(el.querySelector('.journey-icon').textContent!==icon)el.querySelector('.journey-icon').textContent=icon;
  if($('#journey-mode').textContent!==mode)$('#journey-mode').textContent=mode;if($('#journey-hint').textContent!==hint)$('#journey-hint').textContent=hint;
  if((waiting||(guided&&discoverPrompt))&&active.querySelector('.folded'))active.querySelector('.folded .caption-toggle')?.click();
  const picker=$('#moment-picker'),scrubber=$('#moment-position');
- if(picker){picker.value=active.id;scrubber.value=Math.round(1000*clamp((position-startY(active))/Math.max(1,endY(active)-startY(active)),0,1));}
+ if(picker){if(picker.value!==active.id)picker.value=active.id;scrubber.value=Math.round(1000*clamp((position-startY(active))/Math.max(1,endY(active)-startY(active)),0,1));}
  if(guided&&active.id==='overview'){
   const el=$('.first-instruction'),label=direction?'Pause':'Play the renewal  →';
   if(el.textContent!==label)el.textContent=label;
@@ -387,7 +515,9 @@ let lastJourney='';function updateJourney(s=navigationState){
 }
 let tourMoving=false;
 function locate(){gateScroll();const previousActive=active;const y=scrollY+innerHeight*.55;active=sections.find(section=>y>=section.offsetTop&&y<section.offsetTop+section.offsetHeight)||sections.at(-1);const t=clamp((scrollY-startY(active))/Math.max(1,endY(active)-startY(active)),0,1);if(stage.dataset.scene!==active.id)stage.dataset.scene=active.id;visited.add(active.id);if(previousActive!==active&&innerWidth<=760&&([previousActive.id,active.id].some(id=>id==='register'||id==='cross-app')))sequenceCanvas.dataset.frame='';
- if(previousActive!==active){seekVersion++;sequenceQueued=null;clearRecovery();failedOpeningFrame=null;}
+ if(previousActive!==active){
+  if(previousActive.dataset.video!==active.dataset.video)inserts?.trim(previousActive.dataset.video||'camera');
+  seekVersion++;sequenceQueued=null;clearRecovery();failedOpeningFrame=null;}
  document.body.dataset.atDecision=String(Boolean(stopReason(active))&&position>=gateY(active)-1&&decisionReady());
  if(active.dataset.video){const key=active.dataset.video;stage.classList.toggle('show-wall',active.id==='register'&&sequenceCanvas.dataset.frame==='admin:'+sequenceCounts.admin);stage.classList.remove('show-xaa');stage.classList.toggle('show-paper',active.id==='second-receipt'&&Number(sequenceCanvas.dataset.frame?.split(':')[1])>=160&&navigationState.registrationPrinted);
  let frame=active.dataset.hold==='true'?sequenceCounts[key]:Math.max(1,Math.min(sequenceCounts[key],Math.round(1+t*(sequenceCounts[key]-1))));
@@ -403,7 +533,7 @@ function locate(){gateScroll();const previousActive=active;const y=scrollY+inner
  if(previousActive!==active||!active.classList.contains('active')){
    if(previousActive!==active){const panel=active.querySelector('.film-caption')||active.querySelector('.copy');if(panel)requestAnimationFrame(()=>document.body.style.setProperty('--caption-height',Math.ceil(panel.getBoundingClientRect().height)+'px'));flowEpoch++;flowBusy=false;flowVisual=null;}
    updateFlow(store.snapshot());
-   if(previousActive.dataset.video&&previousActive.dataset.video!==active.dataset.video){const old=sequences[previousActive.dataset.video];old?.trim();}
+   if(previousActive.dataset.video&&!active.dataset.video){if(lastFilmStream!==motion)lastFilmStream?.trim();lastFilmStream=null;}
    if(!previousActive.dataset.video&&active.dataset.video)motion.trim();
    if(previousActive.id==='govern'&&active.id!=='govern'){killRun++;killPlaying=false;killFrame=null;}
    if(shotKey&&active.dataset.video!==shotKey){shotRun++;shotKey=null;shotPlaying=false;shotFrame=null;}
@@ -430,7 +560,19 @@ async function animateFrames(from,to,ms){if(matchMedia('(prefers-reduced-motion:
    override=frame+stride;invalidate();
    do{await new Promise(requestAnimationFrame)}
    while(active.id==='discover'&&actionBusy&&Number(canvas.dataset.frame)!==override);
-   due=nextGuidedFrame(performance.now(),due);
+   due=nextGuidedFrame(performance.now(),due,tickMs);
+   const anchor=stride>0?override:override-1;
+   const [ticks]=inserts.span('camera',anchor)||[1];
+   if(override!==to)for(let i=1;i<ticks;i++){
+    do{await new Promise(requestAnimationFrame);}
+    while(performance.now()+0.25<due);
+    if(active.id!=='discover'||!actionBusy)return;
+    while(!paintInsert('camera',anchor,stride>0?i:ticks-i,ticks)){
+     await new Promise(requestAnimationFrame);
+     if(active.id!=='discover'||!actionBusy)return;
+    }
+    due=nextGuidedFrame(performance.now(),due,tickMs);
+   }
    while(active.id==='discover'&&actionBusy&&performance.now()<due)await new Promise(requestAnimationFrame);
   }
   return;
@@ -583,46 +725,62 @@ function here(s){
 function hold(){
  direction=0;cancelAnimationFrame(raf);raf=0;invalidate();
 }
-// Timing cues are [story frame, milliseconds per frame]. The same camera
-// move can span many more source frames than a handoff. Ease between cues
-// rather than changing speed at a caption or reacting to wheel magnitude.
-const guidedTiming={
- // Treat print, courier and admin as one trip. Keep the pickup and the
- // walk near 30 fps, with a little extra time for the actual exchange.
- camera:[[1,67],[179,67],[194,40],[211,34],[240,34]],
- transport:[[85,34],[153,34],[179,39],[206,39],[231,33],[243,33]],
- admin:[[1,33],[29,33],[48,43],[63,43],[83,34],[165,34],[192,40]],
- second:[[1,40],[32,34],[103,37],[137,42],[169,44],[192,60]],
- // Keep the verified access decision and the handoff in view.
- gateway:[[1,62],[36,61],[60,68],[133,68],[166,60],[190,60],[213,67],
-          [295,67],[317,61],[338,76],[357,85],[381,85],[397,82]],
- // Camera move to the desk, review, then the pricing decision.
- xaa:[[1,82],[22,93],[62,93],[90,84],[124,82],[154,86],[183,83],[210,91],[233,96],[249,96]],
- // The quote and the handshake have only 22 and 23 frames respectively.
- meeting:[[1,96],[24,86],[38,87],[52,100],[96,100]],
- return:[[1,100],[60,100],[82,80],[110,67],[132,75]],
- kill:[[1,75],[34,75],[56,80],[78,92],[96,92],[121,96],[146,100]],
- outcome:[[1,100],[28,86],[58,80]]
-};
-function guidedFrameTime(key,frame){
- const cues=guidedTiming[key||'camera'];
- if(!cues)return 1000/15;
- for(let i=1;i<cues.length;i++){
-  const [end,to]=cues[i];
-  if(frame>end)continue;
-  const [start,from]=cues[i-1];
-  const t=clamp((frame-start)/(end-start),0,1);
-  return from+(to-from)*t*t*(3-2*t);
+// Frame phase is local to an original frame pair. Never change story state
+// mid-pair or generate a morph between two different camera angles.
+let phase=0, phaseKey='';
+function paintInsert(key,frame,step,ticks){
+ const image=inserts.read(key,frame,step,direction||1);
+ if(image===undefined){cadence.waits++;return false;}
+ if(image){
+  markDrawStart();
+  const fraction=step/ticks;
+  if(direction&&!busyAction()&&insertProgress?.section===active){
+   const {start,perFrame,lo,hi,extent}=insertProgress;
+   const f=frame+fraction;
+   if(f>=lo&&f<=hi)paintProgress(start+(f-lo)*perFrame,extent);
+  }
+  if(key==='camera')paint(image,frame,fraction);
+  else{
+   const stock=key==='second'&&frame>=130;
+   const physical=stock?{source:'opening-camera',frame:185+Math.round((frame-130)*55/62)}:filmSource(key,frame);
+   renderFilmImage(image,key,frame,physical,stock,fraction);
+  }
+  cadence.inserted++;
  }
- return cues.at(-1)[1];
+ return true;
 }
-function nextGuidedFrame(now,previous,interval=1000/15){
+function nextGuidedFrame(now,previous,interval=tickMs){
  // Correct refresh rounding only. After a stall resume at the current
  // frame without skipping ahead or accelerating to reclaim lost time.
+ nextInterval=interval;
  const late=now-previous;
- return (previous&&late>=-0.25&&late<17?previous:now)+interval;
+ return (previous&&late>=-1&&late<17?previous:now)+interval;
 }
-let guidedIntervalMs=1000/15;
+// Redistribute exposure time inside each uninterrupted play range.
+ // Third value is the number of nominal 30Hz periods; keep every picture.
+ // Never move time across a click, or extend a cut or the handshake contact.
+const exposureRanges={
+ xaa:[[196,209,38],[210,232,59],[233,240,28],[241,248,22]],
+ meeting:[[1,11,36],[32,39,25],[40,49,21],[51,65,37],[86,95,38]],
+ kill:[[3,29,32],[30,54,35],[55,79,41],[80,95,31],[97,120,111]]
+};
+function setExposures(){
+ for(const [key,ranges] of Object.entries(exposureRanges)){
+  let balance=0;
+  for(const range of ranges){
+   let count=0;
+   for(let f=range[0];f<=range[1];f++)count+=inserts.span(key,f)?.[0]||1;
+   balance+=range[2]-count;
+   range[3]=tickMs*range[2]/count;
+  }
+  if(balance)throw Error('Exposure duration changed: '+key+' '+balance);
+ }
+}
+function exposure(key,f){
+ return exposureRanges[key]?.find(r=>r[0]<=f&&f<=r[1])?.[3]??tickMs;
+}
+const guidedIntervalMs=tickMs;
+let nextInterval=tickMs;
 let lastDrawStart=-Infinity;
 function markDrawStart(){
  // Measure decoded frames at draw start, so rasterization time is not added twice.
@@ -633,8 +791,8 @@ function stepPartner(now){
  if(!direction)return;
  raf=requestAnimationFrame(stepPartner);
  // A busy browser can deliver adjacent callbacks with old timestamps.
- if(performance.now()-lastDrawStart<guidedIntervalMs*0.72)return;
- if(now+0.25<nextAt||!intro.hidden||document.hidden||document.querySelector('dialog[open],#jump-menu[open]')||busyAction())return;
+ if(performance.now()-lastDrawStart<(nextInterval<tickMs?9:guidedIntervalMs*0.49))return;
+ if(now+1<nextAt||!intro.hidden||document.hidden||document.querySelector('dialog[open],#jump-menu[open]')||busyAction())return;
  const s=currentSection(),key=s.dataset.video,n=here(s),[a,b]=limits(s);
  if(s!==active||(key?sequenceCanvas.dataset.frame!==key+':'+n:Number(canvas.dataset.frame)!==n))return;
  if(direction>0&&((stopReason(s)&&position>=gateY(s)-1)||(s.id==='workspace'&&!leavingDesk))){
@@ -642,19 +800,30 @@ function stepPartner(now){
  }
  if(s.id!=='workspace')leavingDesk=false;
  const end=direction>0?b:a;
+ const name=key||'camera',anchor=direction>0?n:n-1;
+ const token=name+':'+anchor+':'+direction;
+ if(phaseKey!==token){phaseKey=token;phase=0;}
+ const [duration,first]=inserts.span(name,anchor)||[1];
+ // The deactivation cut has no intermediate picture. Do not spend a
+ // display tick on a no-op. Both original pictures and the revoke stay.
+ const ticks=name==='kill'&&anchor===96&&!first?1:duration;
+ // A held dashboard is already at its terminal source frame.
+ if((n!==end||!key&&anchor>0)&&phase+1<ticks){
+  if(!paintInsert(name,anchor,direction>0?phase+1:ticks-phase-1,ticks))return;
+  phase++;
+  nextAt=nextGuidedFrame(now,nextAt,exposure(name,anchor));
+  return;
+ }
  if(n===end){
   if(!crossBoundary(s,direction,now)){hold();return;}
   locate();
  }else{
   writeJourney(startY(s)+(endY(s)-startY(s))*(n+direction-a)/(b-a));
+  dirty=false;
   locate();
  }
  const dest=currentSection(),f=here(dest);
- guidedIntervalMs=guidedFrameTime(dest.dataset.video,f);
- // Let the two pricing results read before cutting to the meeting.
- // Only linger at their final frames, never while rewinding or seeking.
- const readMs=direction>0&&dest.dataset.video==='xaa'?(f===240?1350:f===249?1650:0):0;
- nextAt=nextGuidedFrame(now,nextAt,guidedIntervalMs+readMs);
+ nextAt=nextGuidedFrame(now,nextAt,exposure(name,anchor));
  // Schedule camera frames on the same animation tick as film frames.
  // Waiting for the general redraw loop would add one display refresh.
  if(!dest.dataset.video&&!drawing&&override==null&&Number(canvas.dataset.frame)!==f){
@@ -669,7 +838,9 @@ function advance(dir,fromButton=false){
   cueAction();return;
  }
  cancelGlide();clearOverrides();leavingDesk=fromButton||(active.id==='workspace'&&leavingDesk&&dir>0);
- direction=dir;nextAt=0;invalidate();raf=requestAnimationFrame(stepPartner);
+ direction=dir;nextAt=0;
+ const origin=currentSection(),from=here(origin);
+ inserts.prime(origin.dataset.video||'camera',dir>0?from:from-1,dir);invalidate();raf=requestAnimationFrame(stepPartner);
 }
 function playbackMode(){
  hold();cancelGlide();clearIntro();
@@ -837,6 +1008,7 @@ function offerJourney(delta,explicit=false,gliding=false){
  metrics.maxStep=Math.max(metrics.maxStep,Math.abs(position-before));
 }
 function onNativeScroll(){
+ if(guided&&direction&&motionReady&&Math.abs(scrollY-expected)<=1)return;
  if(!motionReady){position=expected=scrollY;invalidate();return;}
  const gate=sections.find(x=>stopReason(x,navigationState));
  if(gate&&scrollY>gateY(gate)+1){writeJourney(gateY(gate),true);invalidate();return;}
@@ -1132,6 +1304,8 @@ async function prepareOpening(){
   try{
     const media=window.storyMedia;
     packManifest=media.packs;
+    inserts=motionTrack(media,cadence);setExposures();
+    inserts.prime('camera',1);
     motion.pack=packManifest['opening-'+media.tier];
     const parts=motion.pack.pieces;
     videoMetrics.cache=media.metrics;
@@ -1146,7 +1320,7 @@ async function prepareOpening(){
     paint(first,1);
     await motion.warm(1,3);
     async function preload(){
-      await Promise.all([tail,prepareStory()]);
+      await Promise.all([tail,prepareStory(),inserts.prepare()]);
       window.o4aaOfflineReady=videoMetrics.prepared;
     }
     if(presentationMode)await preload();

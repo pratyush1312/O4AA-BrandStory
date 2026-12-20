@@ -10,10 +10,12 @@ const groupNames = [
 ];
 let lastSignature = '';
 let ticket;
+let inkBottom=HEIGHT;
 export function printTexture(records, identity=null) {
   const signature = JSON.stringify([records.map(r => [r.id, r.name, r.kind, r.platform]),identity]);
   if (ticket && signature === lastSignature) return ticket;
   lastSignature = signature;
+  inkBottom=HEIGHT;
   ticket = document.createElement('canvas');
   ticket.width = WIDTH;
   ticket.height = HEIGHT;
@@ -64,6 +66,7 @@ export function printTexture(records, identity=null) {
   }
   rule(y);y+=51;
   line('Review before registration.',y,32);
+  inkBottom=y+44;
   return ticket;
 }
 
@@ -78,7 +81,11 @@ function inkTriangle(ctx,texture,src,dst) {
   const bb=(gy*vy-hy*uy)/det,dd=(hy*ux-gy*vx)/det;
   ctx.save();ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.lineTo(...r);ctx.closePath();ctx.clip();
   ctx.transform(aa,bb,cc,dd,p[0]-aa*a[0]-cc*a[1],p[1]-bb*a[0]-dd*a[1]);
-  ctx.drawImage(texture,0,0);ctx.restore();
+  // Sample only the source strip under this triangle, including its
+  // filtering border. Avoid submitting the full ticket for every triangle.
+  const x=Math.max(0,Math.min(a[0],b[0],c[0])-2),y=Math.max(0,Math.min(a[1],b[1],c[1])-2);
+  const w=Math.min(WIDTH,Math.max(a[0],b[0],c[0])+2)-x,h=Math.min(HEIGHT,Math.max(a[1],b[1],c[1])+2)-y;
+  ctx.drawImage(texture,x,y,w,h,x,y,w,h);ctx.restore();
 }
 
 /** Call after painting the original 16:9 camera frame across the whole canvas.
@@ -86,7 +93,18 @@ function inkTriangle(ctx,texture,src,dst) {
  * paper shading is already present. The legacy fallback optionally covers its ink.
  */
 export function renderPrintedInventory(ctx, frame, records=[], {blankPlate=false,identity=null}={}) {
-  const strips=projectedStock[frame];
+  const base=Math.floor(frame),mix=frame-base;
+  let strips=projectedStock[base];
+  const next=projectedStock[base+1];
+  // The exposed edge grows one strip at a time. Start each new strip at
+  // the previous trailing edge so that it never jumps ahead of the paper.
+  if(mix&&strips?.length&&next?.length){
+    const left=strips;
+    strips=next.map((row,i)=>{
+      const a=left[i]||left.at(-1);
+      return row.map((v,j)=>a[j]+mix*(v-a[j]));
+    });
+  }
   if (!strips || strips.length<2) return;
   const width=ctx.canvas.width,height=ctx.canvas.height;
   const rows=strips.map(([v,lx,ly,mx,my,rx,ry])=>({
@@ -110,6 +128,7 @@ export function renderPrintedInventory(ctx, frame, records=[], {blankPlate=false
     ctx.globalCompositeOperation='multiply';
     for (let i=1;i<rows.length;i++) {
       const a=rows[i-1], b=rows[i];
+      if(a.y>=inkBottom)break;
       for (let j=0;j<2;j++) {
         const x=j*WIDTH/2,next=x+WIDTH/2;
         const st=[[x,a.y],[next,a.y],[next,b.y],[x,b.y]];

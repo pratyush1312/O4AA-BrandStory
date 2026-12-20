@@ -118,8 +118,15 @@ export function attachStory(store){
   monitor.style.transform=`translate(${dx+rw*wall[0]/1890}px,${dy+rh*wall[1]/1080}px) scale(${rw*wall[2]/1890/740},${rh*wall[3]/1080/416})`;
   laptop.style.transform=`translate(${dx+rw*desk[0]/1890}px,${dy+rh*desk[1]/1080}px) scale(${rw*desk[2]/1890/400},${rh*desk[3]/1080/280})`;
  }
- // A single observer on changes to actual displayed frames. No animation loop.
- new MutationObserver(update).observe(film,{attributes:true,attributeFilter:['data-frame']});
+ // Frame changes affect only room membership. Rebuilding the inspector,
+ // hidden monitors and evidence cards belongs to scene and state updates.
+ new MutationObserver(()=>{
+   const frame=film.dataset.frame||'',scene=stage.dataset.scene;
+   const gateway=String(scene==='secure'&&frame.startsWith('gateway:')&&Number(frame.split(':')[1])>=68);
+   const cross=String(scene==='cross-app'&&frame.startsWith('xaa:')&&Number(frame.split(':')[1])>=86);
+   if(stage.dataset.gatewayRoom!==gateway)stage.dataset.gatewayRoom=gateway;
+   if(stage.dataset.crossRoom!==cross)stage.dataset.crossRoom=cross;
+ }).observe(film,{attributes:true,attributeFilter:['data-frame']});
  new MutationObserver(update).observe(stage,{attributes:true,attributeFilter:['data-scene']});
  new ResizeObserver(()=>{if(!monitor.hidden)placeMonitor(+film.dataset.frame.split(':')[1]);}).observe(stage);
  store.subscribe(s=>{state=s;update();});

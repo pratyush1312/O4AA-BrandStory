@@ -52,6 +52,21 @@ for(const [key,used] of order){
  }
  manifest[key]={frames,pieces};
 }
+const tracks=JSON.parse(read('motion30/index.json'));
+let generated=0;
+for(const [key,pack] of Object.entries(tracks)){
+ let start=1;
+ for(const piece of pack.pieces){
+  assert.equal(piece.first,start);
+  assert.equal(piece.last-piece.first+2,piece.offsets.length);
+  const data=read('motion30/'+piece.url.split('/').pop());
+  assert.equal(sha(data),piece.hash);
+  assert.equal(data.length,piece.offsets.at(-1));
+  emit(piece.url,data);start=piece.last+1;
+ }
+ assert.equal(start-1,pack.frames);manifest[key]=pack;generated+=pack.frames;
+}
+console.log('Verified '+generated+' intermediate frames across all display tiers.');
 emit('media/packs/manifest.json',JSON.stringify(manifest));
 const preload=Object.keys(files).filter(p=>/\.m?js$/.test(p)&&!p.endsWith('pricing-glass.mjs')&&!p.endsWith('pricing-display.mjs')).map(p=>'<link rel="modulepreload" href="'+p+'">').join('');
 const bootstrap=read('startup.js','utf8').replace('/*MANIFEST*/',JSON.stringify(manifest));
