@@ -76,12 +76,23 @@ export class FrameStore {
   }
   prefetch(center,direction=1,forwardOnly=false,ahead=2) {
     const epoch=++this.epoch;
-    // One decoder worker: rapid reverse scrolling supersedes the previous window.
+    // One active window. Rapid reverse scrolling supersedes queued work.
     this.nextWindow={center,direction,epoch,forwardOnly,ahead};
     if(this.prefetching)return;
     this.prefetching=true;
     (async()=>{try{while(this.nextWindow){const job=this.nextWindow;this.nextWindow=null;
-      for(const delta of job.forwardOnly?(job.ahead===3?[1,2,3]:[1,2]):[1,-1]){if(job.epoch!==this.epoch)break;
+      if(job.forwardOnly){
+        // Pipeline the bounded forward window, keeping one slot for the
+        // current image. A cache hit must not evict the next needed frame.
+        const work=[];
+        for(let d=1;d<=Math.min(job.ahead,this.maxDecoded-1);d++){
+          const f=job.center+d*job.direction;
+          if(f<1||f>this.count||this.peek(f))continue;
+          if(!this.pack?.pieces||this.pack.pieces.some(p=>p.blob&&f>=p.first&&f<=p.last))work.push(this.get(f));
+        }
+        await Promise.all(work);continue;
+      }
+      for(const delta of [1,-1]){if(job.epoch!==this.epoch)break;
         const f=job.center+delta*job.direction;if(f>0&&f<=this.count&&(!this.pack?.pieces||this.pack.pieces.some(p=>p.blob&&f>=p.first&&f<=p.last)))await this.get(f);
       }
     }}catch(error){this.lastPrefetchError=error.message;}finally{this.prefetching=false;}})();

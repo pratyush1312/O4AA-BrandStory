@@ -86,7 +86,10 @@ function showFilmCaption(key,frame){
  panel.querySelector('small').textContent=waiting?'Your decision':end?'Demo complete':guided?partnerCue():'Scroll to follow';
  panel.dataset.waiting=String(Boolean(waiting));
  panel.style.setProperty('--chapter-progress',(100*frame/filmLengths[key])+'%');
- if(key==='outcome')$('#restart-demo').hidden=!end;
+ if(key==='outcome'){
+  $('#restart-demo').hidden=!end;
+  $('#restart-demo').disabled=voicePause.started&&!voicePause.finished;
+ }
  $('#cue p').textContent=beat[2];
 }
 function installFilmPanels(){
@@ -458,7 +461,7 @@ function visualAtEnd(section){
 function gateScroll(){
  if(!motionReady||actionBusy)return;
  const gate=sections.find(x=>stopReason(x,navigationState));
- if(gate&&scrollY>gateY(gate)+1)writeJourney(gateY(gate),true);
+ if(gate&&(voicePause.started?position:scrollY)>gateY(gate)+1)writeJourney(gateY(gate),true);
 }
 function gateY(section){
  if(section.id==='discover'){
@@ -518,7 +521,8 @@ let lastJourney='';function updateJourney(s=navigationState){
  publishPresenter();
 }
 let tourMoving=false;
-function locate(){gateScroll();const previousActive=active;const y=scrollY+innerHeight*.55;active=sections.find(section=>y>=section.offsetTop&&y<section.offsetTop+section.offsetHeight)||sections.at(-1);const t=clamp((scrollY-startY(active))/Math.max(1,endY(active)-startY(active)),0,1);if(stage.dataset.scene!==active.id)stage.dataset.scene=active.id;visited.add(active.id);if(previousActive!==active&&innerWidth<=760&&([previousActive.id,active.id].some(id=>id==='register'||id==='cross-app')))sequenceCanvas.dataset.frame='';
+function locate(){gateScroll();const previousActive=active;const playhead=voicePause.started?position:scrollY;const y=playhead+innerHeight*.55;active=sections.find(section=>y>=section.offsetTop&&y<section.offsetTop+section.offsetHeight)||sections.at(-1);const t=clamp((playhead-startY(active))/Math.max(1,endY(active)-startY(active)),0,1);if(voicePause.started)voicePause.fraction=t;
+ if(stage.dataset.scene!==active.id)stage.dataset.scene=active.id;visited.add(active.id);if(previousActive!==active&&innerWidth<=760&&([previousActive.id,active.id].some(id=>id==='register'||id==='cross-app')))sequenceCanvas.dataset.frame='';
  if(previousActive!==active){
   if(previousActive.dataset.video!==active.dataset.video)inserts?.trim(previousActive.dataset.video||'camera');
   seekVersion++;sequenceQueued=null;clearRecovery();failedOpeningFrame=null;}
@@ -545,7 +549,17 @@ function locate(){gateScroll();const previousActive=active;const y=scrollY+inner
    
    const nextSection=sections[sections.indexOf(active)+1];const nextKey=nextSection?.dataset.video;if(nextKey&&nextKey!==active.dataset.video&&!actionBusy&&!flowBusy)void ensureSequence(filmSource(nextKey,1).source);
 if(!actionBusy&&(previousActive.id==='discover'||previousActive.id==='receipt'))override=null;if(active.id!=='discover')stage.classList.remove('scanning');const chapter={overview:'overview',campus:'overview',workspace:'discover',discover:'discover',receipt:'discover',transport:'transport',admin:'transport',register:'transport','second-receipt':'transport',secure:'secure','cross-app':'cross-app',meeting:'cross-app','return-room':'govern',govern:'govern',conclusion:'govern'}[active.id];$$('header nav a').forEach(a=>a.hash==='#'+chapter?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));const snapshot=store.snapshot();if(active.id==='cross-app'){ $('#wall-title').textContent='Delegated access';$('#wall-records').textContent='Marcus → Aria → pricing resource';$('#wall-decision').textContent=['Request human context','ID-JAG assertion issued','Resource authorization server issues scoped token','Pricing read attributed to both identities'][snapshot.xaa.step];}else if(active.id==='register'){ $('#wall-title').textContent=snapshot.identity?'Aria · '+snapshot.identity.status:'Discovered agents';$('#wall-records').textContent=`${snapshot.findings.filter(record=>record.kind==='agent').length} agent identities · ${snapshot.findings.length} evidence records`;$('#wall-decision').textContent=snapshot.identity?snapshot.identity.id+' · '+(snapshot.connections.join(', ')||'No approved resources'):'Aria · Salesforce Agentforce · Owner Marcus Vance';}sections.forEach(section=>{section.classList.toggle('active',section===active);section.inert=section!==active;});$('#cue p').textContent=cues[active.id]||'Review the evidence and continue in the same workplace.';renderGuide(store.snapshot());}updateJourney();}
-let dirty=true,lastJourneyPaint=0;function invalidate(){dirty=true;}addEventListener('scroll',onNativeScroll,{passive:true});addEventListener('resize',()=>{lastDecisionButton=null;syncJourney();invalidate();},{passive:true});
+let dirty=true,lastJourneyPaint=0;function invalidate(){dirty=true;}addEventListener('scroll',onNativeScroll,{passive:true});addEventListener('resize',()=>{
+ lastDecisionButton=null;
+ // Keep the last logical position even at a stationary button. The same
+ // scroll offset in pixels can land deep in the next shot after a resize.
+ if(voicePause.started){
+  insertProgress=null;
+  const start=startY(active);
+  writeJourney(start+(endY(active)-start)*voicePause.fraction);
+ }else syncJourney();
+ invalidate();
+},{passive:true});
 function tick(now){if(motionReady&&dirty){dirty=false;locate();if(!active.dataset.video){const desired=override??target;if(desired!==current||Number(canvas.dataset.frame)!==desired||stage.classList.contains('show-video')){if(!drawing){const shown=Number(canvas.dataset.frame);const a=Number(active.dataset.start),b=Number(active.dataset.end);const inRange=shown>=Math.min(a,b)&&shown<=Math.max(a,b);current=desired;draw(current).catch(err=>notify('Image could not load. '+err.message));}}}}requestAnimationFrame(tick);}requestAnimationFrame(tick);
 function notify(message){$('#notice').textContent=message;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('#notice').textContent='',5000);}
 function dispatch(type,value){try{return store.dispatch(type,value);}catch(e){notify(e.message);return null;}}
@@ -561,6 +575,7 @@ async function animateFrames(from,to,ms){if(matchMedia('(prefers-reduced-motion:
   let due=0;
   for(let frame=from;frame!==to;frame+=stride){
    if(active.id!=='discover'||!actionBusy)return;
+   while(voicePause.value||document.hidden)await new Promise(requestAnimationFrame);
    override=frame+stride;invalidate();
    do{await new Promise(requestAnimationFrame)}
    while(active.id==='discover'&&actionBusy&&Number(canvas.dataset.frame)!==override);
@@ -569,9 +584,9 @@ async function animateFrames(from,to,ms){if(matchMedia('(prefers-reduced-motion:
    const [ticks]=inserts.span('camera',anchor)||[1];
    if(override!==to)for(let i=1;i<ticks;i++){
     do{await new Promise(requestAnimationFrame);}
-    while(performance.now()+0.25<due);
+    while(voicePause.value||document.hidden||performance.now()+0.25<due);
     if(active.id!=='discover'||!actionBusy)return;
-    while(!paintInsert('camera',anchor,stride>0?i:ticks-i,ticks)){
+    while(voicePause.value||document.hidden||!paintInsert('camera',anchor,stride>0?i:ticks-i,ticks)){
      await new Promise(requestAnimationFrame);
      if(active.id!=='discover'||!actionBusy)return;
     }
@@ -620,7 +635,15 @@ $('#without').onclick=()=>dispatch('gateway',false);$('#with').onclick=()=>dispa
 $$('[data-request]').forEach(b=>b.onclick=()=>dispatch('request',b.dataset.request));$('#xaa-start').onclick=()=>dispatch('xaaStart');$('#xaa-exchange').onclick=()=>dispatch('xaaExchange');$('#xaa-read').onclick=()=>dispatch('xaaRead');$('#flag').onclick=()=>dispatch('flag');$('#revoke').onclick=()=>playKill();
 $('#reset').onclick=()=>{hold();opened.clear();reel.clear();framesPlayed.clear();const killButton=$('#govern .film-action');if(killButton)killButton.textContent='Deactivate Aria';document.body.classList.remove('registration-print-complete','discovery-print-complete','discovery-printing');tourToken++;tourMoving=false;visited.clear();visited.add('overview');flowEpoch++;flowBusy=false;flowVisual=null;killRun++;killPlaying=false;killDone=false;killFrame=null;shotRun++;shotKey=null;shotFrame=null;shotPlaying=false;dispatch('reset');override=null;$('#scan-evidence').replaceChildren();$('#route-status').textContent='Select Browser to begin.';$$('[data-config]').forEach(b=>b.checked=false);writeJourney(startY($('#overview')),true);invalidate();};
 $('#presenter').onclick=()=>{const win=window.open('presenter.html','o4aa-presenter','popup,width=560,height=760');if(!win)notify('Open presenter.html in a separate window.');publishPresenter(true);};
-addEventListener('resize',()=>{if(motionReady){if(active.dataset.video){sequenceCanvas.dataset.frame='';invalidate();}else draw(current);}});
+addEventListener('resize',()=>{
+ if(!motionReady)return;
+ const key=active.dataset.video;
+ if(!key){void draw(current);return;}
+ // Keep the acknowledged frame and button focus while repainting a
+ // stationary shot. Clearing the marker hides and then re-shows the button.
+ if(voicePause.started&&!direction&&decisionReady())void drawSequence(key,here(active));
+ else{sequenceCanvas.dataset.frame='';invalidate();}
+});
 addEventListener('keydown',e=>{
  if(e.target.matches('input,select,textarea,[contenteditable]')||e.target.closest('dialog'))return;
  if(e.shiftKey&&e.key.toLowerCase()==='i'){window.open('presenter.html#field-brief','o4aa-presenter','popup,width=560,height=760');return;}
@@ -803,6 +826,8 @@ function stepPartner(now){
   hold();return;
  }
  if(s.id!=='workspace')leavingDesk=false;
+ const barrier=voicePause.boundary;
+ if(barrier&&barrier[0]===s.id&&n>=barrier[1])return;
  const end=direction>0?b:a;
  const name=key||'camera',anchor=direction>0?n:n-1;
  const token=name+':'+anchor+':'+direction;
@@ -822,7 +847,28 @@ function stepPartner(now){
   if(!crossBoundary(s,direction,now)){hold();return;}
   locate();
  }else{
-  writeJourney(startY(s)+(endY(s)-startY(s))*(n+direction-a)/(b-a));
+  // Narration has a single forward playhead. The stage and captions are
+  // fixed. Keep the physical scroll position at the last checkpoint until
+  // a decision or section boundary needs it. No repeated layout, focus,
+  // presenter or control updates while decoding an uninterrupted shot.
+  const next=n+direction;
+  if(voicePause.started&&direction===1&&insertProgress?.section===s&&
+     next<b&&s.id!=='discover'&&next!==pendingGate(key)?.[0]){
+   const {start,perFrame,extent}=insertProgress;
+   voicePause.fraction=(next-a)/(b-a);
+   position=start+(next-a)*perFrame;
+   paintProgress(position,extent);
+   if(key){
+    if(key in chapters)framesPlayed.set(key,next);
+    if(key==='second')stage.classList.toggle('show-paper',next>=161&&navigationState.registrationPrinted);
+    void drawSequence(key,next);
+   }else{
+    current=target=next;void draw(next);
+   }
+   nextAt=nextGuidedFrame(now,nextAt,exposure(name,anchor));
+   return;
+  }
+  writeJourney(startY(s)+(endY(s)-startY(s))*(next-a)/(b-a));
   dirty=false;
   locate();
  }
@@ -899,7 +945,15 @@ function introduce(id){
  intro.querySelector('strong').textContent=number+'  /  '+name;
  intro.querySelector('.chapter-question').textContent=question;
  intro.hidden=false;document.body.classList.add('introducing');
- introTimer=setTimeout(clearIntro,2000);
+ let remaining=2000,previous=performance.now();
+ function finishIntro(){
+  const now=performance.now();
+  if(!voicePause.value&&!document.hidden)remaining-=now-previous;
+  previous=now;
+  if(remaining<=0)clearIntro();
+  else introTimer=setTimeout(finishIntro,Math.min(100,remaining));
+ }
+ introTimer=setTimeout(finishIntro,100);
 }
 intro.onclick=clearIntro;
 function crossBoundary(section,dir,now){
@@ -1013,6 +1067,10 @@ function offerJourney(delta,explicit=false,gliding=false){
  metrics.maxStep=Math.max(metrics.maxStep,Math.abs(position-before));
 }
 function onNativeScroll(){
+ if(voicePause.started&&motionReady){
+  if(Math.abs(scrollY-expected)>1)scrollTo({top:expected,behavior:'instant'});
+  return;
+ }
  if(guided&&direction&&motionReady&&Math.abs(scrollY-expected)<=1)return;
  if(!motionReady){position=expected=scrollY;invalidate();return;}
  const gate=sections.find(x=>stopReason(x,navigationState));
@@ -1334,7 +1392,7 @@ async function prepareOpening(){
     window.o4aaOfflineReady=false;
     if(presentationMode)$('#loader p').textContent='Preparing presentation…';
     else $('#loader p').textContent='Preparing the campus…';
-    await Promise.all(parts.slice(0,3).map(media.request));
+    await media.request(parts[0]);
     const guidedStart=!location.hash&&initialMode!=='explore'&&new URLSearchParams(location.search).get('tour')!=='off';
     if(guidedStart){
       const track=packManifest['motion-camera-'+media.tier];
@@ -1346,14 +1404,32 @@ async function prepareOpening(){
       openingReady.catch(()=>{}); // handled by the start dialog
     }
     // Both tracks up to the desk get priority over later chapters.
-    const tail=openingReady.catch(()=>{}).then(()=>motion.prepare());
-    tail.catch(error=>{videoMetrics.lastLoadError=error.message;});
     const first=await load(1);
     paint(first,1);
-    await motion.warm(1,3);
+    const warm=motion.warm(1,3);
+    warm.catch(()=>{});
+    if(guidedStart)openingReady=Promise.all([openingReady,warm]);
+    else await warm;
     async function preload(){
       await openingReady.catch(()=>{});
-      await Promise.all([tail,prepareStory(),inserts.prepare()]);
+      // The first two camera shots are already resident. Let them play
+      // without racing hundreds of MB of cache writes and hash checks.
+      if(guidedStart&&!presentationMode){
+        // A start click can arrive while the audio is still decoding.
+        // Do not launch the bulk transfer in the middle of that decode.
+        const since=performance.now();
+        await new Promise(resolve=>{
+          const check=()=>{
+            const starting=document.querySelector('#voice-start[open] button:disabled');
+            if(active.id==='workspace'||(!direction&&!starting&&performance.now()-since>15000)){
+              resolve();return;
+            }
+            setTimeout(check,250);
+          };
+          check();
+        });
+      }
+      await Promise.all([motion.prepare(),prepareStory(),inserts.prepare()]);
       window.o4aaOfflineReady=videoMetrics.prepared;
     }
     if(presentationMode)await preload();
@@ -1379,7 +1455,7 @@ for(const [id,text] of Object.entries({
 
 import {installTour} from './tour.mjs';
 import {lines} from './voice-lines.mjs';
-const voicePause={value:false};
+const voicePause={value:false,boundary:null,started:false,fraction:0};
 introduceStory();
 renderGuide(store.snapshot());
 installTour({opening:()=>openingReady,openingLoad,full:presentationMode,script:lines,snapshot:()=>store.snapshot(),paused:voicePause,ready:()=>motionReady&&decisionReady()&&!busyAction(),
@@ -1390,4 +1466,4 @@ installTour({opening:()=>openingReady,openingLoad,full:presentationMode,script:l
   const [shown,f]=(sequenceCanvas.dataset.frame||'').split(':');
   return shown===key?Number(f):0;
  },
- start:()=>{guided=true;playbackMode();advance(1)}});
+ start:()=>{voicePause.started=true;guided=true;playbackMode();advance(1)}});

@@ -20,9 +20,10 @@ export function motionTrack(media,metrics){
  // Warm a short run of consecutive pictures, then move the window by one with
  // each draw. The pack order stays continuous through cuts. Avoid
  // re-decoding pictures that are already pending at the cut.
- // Keep extra headroom for the drawer, the review and the reverse
- // campus camera. Leave the other tracks and 4K decode budget alone.
+ // Warm a wider window on the forward camera and audit path.
+ // Keep the 4K decode budget unchanged.
  function lead(key){
+  if(media.tier!=='2160'&&['camera','transport','admin','return'].includes(key))return 4;
   if(key==='gateway'||((key==='kill'||key==='outcome')&&media.tier!=='2160'))return 4;
   return ['second','xaa','meeting'].includes(key)?3:2;
  }

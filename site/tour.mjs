@@ -5,6 +5,8 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
  const params=new URLSearchParams(location.search);
  if(!params.has('tour'))params.set('tour','guided');
  if(params.get('tour')==='off'||params.get('mode')==='explore'||location.hash)return;
+ // Reloading a finished tour must not restore the old scroll offset.
+ if('scrollRestoration' in history)history.scrollRestoration='manual';
  const panel=document.createElement('dialog');
  panel.id='voice-start';panel.setAttribute('aria-labelledby','voice-title');
  panel.innerHTML=`<img src="brand/okta-black.png" alt="Okta"><p class="voice-tag">AI AGENTS &nbsp; / &nbsp; PARTNER EDITION</p><h2 id="voice-title">The price of a promise</h2><p>Maya promised a customer a renewal quote today. Can her AI agent get the one record she needs without exposing the entire customer list?</p>
@@ -37,11 +39,16 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
  document.addEventListener('visibilitychange',()=>{if(active&&document.hidden&&!paused.value&&!finished)toggle()});
  for(const name of ['wheel','touchmove','keydown','click'])addEventListener(name,e=>{
   if(!active)return;
-  if(e.target.closest?.('#voice-controls') || (finished&&e.target.closest?.('#restart-demo'))){
+  const control=e.target.closest?.('#voice-controls, #media-recovery, #restart-demo');
+  if(control&&(control.id!=='restart-demo'||finished)&&
+     (name==='click'||(name==='keydown'&&['Enter',' ','Tab'].includes(e.key)))){
    if(name==='keydown')e.stopImmediatePropagation();
    return;
   }
   if(name==='keydown'&&e.key==='Tab')return;
+  if(name==='keydown'&&e.repeat&&['Enter',' '].includes(e.key)){
+   e.preventDefault();e.stopImmediatePropagation();return;
+  }
   if(name==='keydown'&&armed?.contains(e.target)&&['Enter',' '].includes(e.key)&&interactive&&!paused.value){e.stopImmediatePropagation();return}
   if(name==='click'&&armed?.contains(e.target)&&!paused.value&&(interactive||!e.isTrusted)){
    const used=armed;armed=null;
@@ -49,15 +56,14 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
    used.removeAttribute('aria-describedby');used.removeAttribute('aria-disabled');
    return;
   }
-  if(name==='click'&&e.target.closest('#restart-demo')&&finished){reload();return}
   if(name==='keydown'&&e.code==='Space'&&!e.repeat)toggle();
   if(name==='keydown'&&e.key==='Escape')reload(true);
-  if(e.ctrlKey||e.metaKey)return;
+  if((e.ctrlKey||e.metaKey)&&name!=='click')return;
   e.stopImmediatePropagation();
   if(e.cancelable)e.preventDefault();
  },{capture:true,passive:false});
  function error(err){
-  console.error(err);active=false;paused.value=false;
+  console.error(err);active=false;paused.value=false;paused.boundary=null;paused.started=false;
   document.querySelectorAll('header nav a,header .brand').forEach(el=>el.inert=false);
   ctx?.close().catch(()=>{});controls.hidden=true;
   body.classList.remove('voiced','voice-paused');
@@ -88,6 +94,14 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
    await sleep(45);
   }
  }
+ // On a fast machine keep each spoken explanation with its own visual.
+ // Only fence a cut or a completed result, never a required user action.
+ const boundaries={
+  walk:['second-receipt',192],secure:['secure',222],lookup:['secure',284],
+  export:['secure',337],folder:['secure',397],price:['cross-app',65],
+  discount:['cross-app',124],grant:['cross-app',249],handoff:['meeting',96],
+  audit:['return-room',48],case:['return-room',132],denied:['govern',146]
+ };
  async function speech(id){
   const index=ids.indexOf(id);
   if(index<0)throw Error('Unknown line '+id);
@@ -95,6 +109,7 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
   const to=script[ids[index+1]]?.start??track.duration;
   if(!(from<to && to<=track.duration))throw Error('Invalid range '+id);
   await wait(()=>true);
+  paused.boundary=boundaries[id]||null;
   const player=ctx.createBufferSource();
   player.buffer=track;player.connect(gain);
   await wait(()=>true);
@@ -126,12 +141,13 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
     if(ctx.state==='running'&&!paused.value&&!document.hidden&&ctx.currentTime>=deadline)finish();
    },100);
   });
+  paused.boundary=null;
   button?.classList.remove('listening');
   
  }
- const order=Array.from(document.querySelectorAll('main section'),s=>s.id);
- const until=(key,f=1)=>wait(()=>scene()===key?painted()>=f:order.indexOf(scene())>order.indexOf(key)&&order.includes(key));
-
+ // A section can become active before its first picture is decoded.
+ // A chapter title or a later scene cannot satisfy the cue.
+ const until=(key,f=1)=>wait(()=>scene()===key&&!body.classList.contains('introducing')&&painted()>=f);
  // Announce verified results to assistive technology without adding a second visible card.
  const status=document.createElement('div');
  status.className='tour-announcement';status.id='decision-mode';status.setAttribute('role','status');
@@ -196,10 +212,10 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
    status.textContent='Checking…';
    await wait(()=>ready()&&evidence(id,snapshot()));
   }
-  if(id==='discover')await until('discover');
+  if(id==='discover')await until('discover',142);
   if(id==='kill'){
    await until('govern',25);await speech('stop');
-   await wait(()=>snapshot().revoked);await speech('people');
+   await until('govern',97);await wait(()=>snapshot().revoked);await speech('people');
    await speech('token');
   }
   await wait(()=>evidence(id,snapshot()));
@@ -217,11 +233,11 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
   await decide('endpoint','scan endpoint');
   await decide('apps','scan managed apps');
   await decide('print','print discovery');
-  await until('receipt');await speech('receipt');await until('transport',85);await speech('review');
+  await until('receipt',185);await speech('receipt');await until('transport',85);await speech('review');
   await decide('register','register aria');await decide('owner','approve owner');
   await decide('activate','activate aria');await decide('badge','print identity');
-  await speech('walk');await until('secure');await speech('maya');
-  await decide('gateway','enforce agent gateway');await speech('secure');
+  await until('second-receipt');await speech('walk');await until('secure');await speech('maya');
+  await decide('gateway','enforce agent gateway');await until('secure',148);await speech('secure');
   await until('secure',223);await speech('lookup');
   await until('secure',285);await speech('export');
   await until('secure',338);await speech('folder');
@@ -229,11 +245,12 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
   await until('cross-app',125);await speech('door');
   await decide('authorise','request pricing for marcus');await until('cross-app',196);await speech('grant');
   await until('meeting');await speech('handoff');
-  await until('return-room');await speech('audit');await speech('case');
+  await until('return-room');await speech('audit');
+  await until('return-room',49);await speech('case');
   await decide('inspect','inspect the export');await decide('kill','activate the kill');
-  await decide('retest','retest the customer read');await speech('denied');
+  await decide('retest','retest the customer read');await until('govern',122);await speech('denied');
   await until('conclusion',33);await speech('end');await until('conclusion',58);
-  finished=true;$('#v-pause').textContent='Replay';$('#v-mute').hidden=true;
+  finished=paused.finished=true;$('#restart-demo').disabled=false;$('#v-pause').textContent='Replay';$('#v-mute').hidden=true;
   $('#restart-demo').onclick=()=>reload();
   document.dispatchEvent(new Event('tour-complete'));
  }
