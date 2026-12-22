@@ -55,10 +55,10 @@ const narration = {
   [1,'Take the renewal to pricing','Maya has the opportunity record. Marcus must decide the discount.'],
   [66,'Marcus reviews the discount','Marcus approves the discount. Reading the price requires a separate grant.'],
   [125,'The pricing door checks who sent Aria','The door represents the pricing app. An agent badge identifies Aria, but the app also needs the employee’s authority.'],
-  [148,'Aria turns back','The door stays locked. Aria needs Marcus’s permission to read the price.'],
-  [181,'Pricing needs Marcus’s authority','The request returns to Marcus. His discount decision alone cannot unlock Pricing.'],
-  [196,'Marcus gives Aria a limited grant','Marcus authorizes a pricing read for this renewal.'],
-  [210,'Pricing checks the badge','Pricing checks Marcus’s grant. The reader turns green for this renewal only.'],
+  [148,'Aria turns back','The pricing app needs the signed-in user’s context.'],
+  [181,'Pricing needs user context','The request returns to Marcus. His discount decision alone cannot unlock Pricing.'],
+  [196,'Pricing checks the request','The pricing app evaluates its rules for Marcus and Aria.'],
+  [210,'Pricing checks the badge','Pricing checks the delegated context and permits the read.'],
   [234,'The door opens for this price','Marcus and Aria are both recorded on the read. Maya can now finish the renewal quote.'],
   [241,'Employee permissions still apply','This pricing policy lets Marcus see margin too. Sending Aria for Maya would leave that extra detail locked.']
  ],
@@ -86,7 +86,7 @@ const narration = {
  ]
 };
 export const chapters = {
- gateway:[[147,'Enforce Agent Gateway']], xaa:[[195,'Authorize Aria for Marcus']],
+ gateway:[[147,'Enforce Agent Gateway']], xaa:[[195,'Request pricing for Marcus']],
  meeting:[], return:[], kill:[[1,'Inspect the export attempt'],[2,'Activate the kill switch'],[121,'Retest the customer read']], outcome:[]
 };
 export function storyBeat(key,frame){return narration[key]?.filter(([n])=>frame>=n).at(-1);}

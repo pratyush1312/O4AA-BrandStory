@@ -1,49 +1,24 @@
-# Okta for AI Agents · Partner Edition V3.0
+# Okta for AI Agents • Partner Edition V3.4 • Guided
+The price of a promise
 
-Use branch `partner-v3.0` for a separate preview. Leadership V2 remains on `main`. This demo runs a fictional renewal simulation in the browser and needs no live tenant, API keys or database.
+Open the root URL and choose Make the decisions. Mike narrates and the page advances automatically. Wait for the blue outline and click each of the 15 buttons. Space pauses or resumes. Exit tour returns to silent exploration. For an automatic demonstration with no manual clicks, open /?tour=watch and choose Watch the story.
 
-## Present the renewal
+This standalone local preview needs Node.js 22 or 24 and Python 3. No account, secret, installation of dependencies or voice API is needed. Extract the ZIP, open a terminal in this folder and run
 
-Guided playback is the default. Scroll once, swipe, select Play the renewal or press → to start. Playback continues across chapter boundaries until a decision button appears or the closing finishes. Space pauses playback. Use the blue decision buttons at stops. Share only the customer tab. Open Presenter view for live notes and a printable 15-scene script.
+    node build.mjs
+    node tools/check-motion.mjs
+    python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 
-Jump to moment → Playback switches between Guided and Explore. Use `/?mode=explore` for V2.3-style scrubbing. Reduced-motion users start in Explore unless they select Guided or use `/?mode=guided`. The preload flag `present=1` works independently.
+Open http://127.0.0.1:8080/ in Chrome. For meeting preload, use http://127.0.0.1:8080/?present=1 and wait for preparation to finish. Use Ctrl+C to stop the local server. Serve the built dist folder over HTTP. Double-clicking the HTML file will not work.
 
-## Choose the link
+The company, people, access decisions and data in this demonstration are fictional. The clips and motion tracks are the original V3.2 assets. STORY.txt explains the scenario.
 
-- **Standard preview** shows the full-screen Okta loader until the campus is ready. Scrolling starts once the opening buffer is ready. The remaining footage downloads in the background in story order.
-- **Meeting preview** uses `/?present=1`. Wait for the opening prompt before presenting. All the selected footage is then available in this tab without network access. Open the presenter window before disconnecting. A new tab or refresh may still require connectivity.
+## Reviewing the story
 
-A complete first visit transfers about 118 MB on a phone, 130 MB on a typical desktop or 153 MB on a wide display. Browser storage can reuse the exact media on later visits. On shared devices, private browsing, storage eviction or restricted browser settings may require another download. Use meeting mode on slow connections or for fast jumps.
+Maya owes a customer a renewal quote. Marcus creates Aria in Salesforce to fetch the record. Edwin checks for unknown AI activity and separately finds the existing agent and its owner through the Salesforce integration. The first printout represents inventory.
 
-## Deploy a separate Vercel preview
+Registering Aria creates a separate identity. Edwin confirms ownership and read-only access before activation. The second printout represents that identity. The doors and folders illustrate access to digital tools and customer records.
 
-1. Use the repository root of `pratyush1312/O4AA-BrandStory` on branch `partner-v3.0`. Keep V2 production and its domain untouched.
-2. Use Node 22 or 24. The Vercel framework is **Other**, the build command is `node build.mjs` and the output directory is **dist**. No dependency installation is required. Check that no project override points at the old site folder.
-3. Check for both build results. The original 42 source files and 19 packs must pass verification. The optimized build then compares all 2,218 included WebP frames against their original bytes. It does not transcode the media.
+The example with a master key illustrates excessive access. Agent Gateway allows the lookup and blocks the export. Marcus approves the discount as a business decision. When he asks Aria to retrieve the price, the existing Cross App Access configuration and pricing app policy determine what the agent may read on his behalf.
 
-## Local run or another static host
-
-```sh
-node build.mjs
-python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
-```
-
-Open http://127.0.0.1:8080/ or publish the contents of `dist/` after the build. The source directory `site/` is not standalone. Serve .js and .mjs as JavaScript and .bin as application/octet-stream. Use HTTPS, preserve URLs and avoid SPA rewrites, HTML injection and automatic media conversion. Only the fingerprinted .bin files should be cached indefinitely. Keep the entry page and scripts revalidating.
-
-## Check a deployment
-
-With Node 22 or 24, from the matching checkout, run the following once with the actual canonical preview URL and a trailing slash.
-
-```sh
-node build.mjs https://your-preview.example/
-```
-
-This downloads approximately 176 MiB and compares every published file with the approved checksums. It also checks JavaScript MIME types. It fails on redirects, login pages or modified HTML. For access-protected deployments, keep protection enabled and test in an authorized browser instead.
-
-- Try a fresh desktop tab and a phone. Let the opening finish loading. Test forward and reverse scrolling, the moment picker and presenter view.
-- Create Aria, discover the evidence and print the receipt. Continue through registration, Gateway and delegated pricing. Confirm that the required clicks still stop scrolling.
-- Watch the quote handoff and handshake. “The meeting is over. Why did Aria ask for the whole list?” should appear once before the audit trail. Inspect the export, activate the kill switch and retest the read. Aria should lose access while the people stay active. Confirm the closing and restart.
-- Use normal forward scrolling to see the four two-second chapter introductions. Direct jumps intentionally skip them.
-- Check the browser Network panel for missing resources, failed requests and unexpected HTML. A cold connection can take longer than local disk. Rehearse on the presentation network and keep the approved local copy as a fallback.
-
-The public edition omits the private field brief. The presenter window still contains the demo prompts. All published assets can be read by visitors. Search indexing directives do not restrict access.
+Maya delivers the quote. Edwin investigates the blocked export, switches off Aria and retries the previously allowed lookup. The gateway blocks the request while the employees stay signed in.

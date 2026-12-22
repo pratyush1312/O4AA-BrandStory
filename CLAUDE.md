@@ -1,13 +1,7 @@
-# Partner V3.0 preview handoff
+# Partner Edition V3.4 • Guided
 
-Build the exact `partner-v3.0` branch of `pratyush1312/O4AA-BrandStory`. Leave V2 on main, the production deployment, team settings and domains untouched. Create a separate preview only. Never promote or merge without explicit approval.
+Local review copy. Only deploy on explicit request as a separate preview. Leave production, aliases, prior versions, Git integration, authentication and project settings unchanged. Use the extracted folder as root, framework Other, Node 22 or 24, build command `node build.mjs`, output `dist`. No dependencies. Confirm both integrity checks and run `node tools/check-motion.mjs`. Do not publish internal files outside dist.
 
-Keep every other branch unchanged. Test Guided with a wheel burst, a single swipe and arrow keys. Verify each required action waits. Check Explore for continuous scrolling. Check the presenter script and its print preview.
+Open the root URL and choose Make the decisions. Mike narrates and the page advances automatically. Wait for the blue outline and click each of the 15 buttons. Space pauses or resumes. Exit tour returns to silent exploration. For an automatic demonstration with no manual clicks, open /?tour=watch and choose Watch the story.
 
-Use the repo root, Node 22 or 24, framework Other, command `node build.mjs`, output `dist`. No dependencies, secrets or Vercel settings changes are needed. Keep the V2 source media and approved storytelling intact.
-
-Read README.md. Check both links on the new preview and report the tested commit and URLs.
-
-1. At the root URL, measure first campus display and scroll readiness in a fresh browser. Test the complete story, then revisit twice in the same profile. Once fully downloaded, check `window.o4aaVideoMetrics.cache` for hits and bytes downloaded. Browser storage is optional.
-2. At `/?present=1`, confirm `window.o4aaOfflineReady === true` before scrolling. In a test session, disconnect after loading, run all 15 scenes and five decisions, and reconnect before reloading. Check pricing, the meeting, governance and the closing.
-3. Run `node build.mjs https://your-preview.example/` against a directly accessible preview. Keep protected previews protected. Verify in an authorized browser if an authentication redirect prevents command-line verification.
+Check all 15 decisions. Confirm Salesforce shows Marcus as Aria’s owner, registration precedes activation, the allowed lookup and denied export appear in the audit, pricing is requested for Marcus under existing policy, and the final read is denied while people stay signed in. Verify the end card and replay. Test preload with ?present=1. Verify the preview in an authorized browser and share its unique preview URL only.

@@ -16,7 +16,7 @@ export function paintPricing(ctx,corners,width,height,state){
   line('AGENT',34,301,22,'#abbad5',650);line('Aria',34,358,48,'#ffffff',650);
   g.fillStyle='#293650';g.fillRect(32,391,536,46);
   g.fillStyle=step>=2?'#91efc2':'#f4c775';g.beginPath();g.arc(57,414,7,0,Math.PI*2);g.fill();
-  line(['Employee approval required','Grant received','Read authorized','Price released'][step],80,424,26,'#e9efff');
+  line(['User context required','ID-JAG received','Read authorized','Price released'][step],80,424,26,'#e9efff');
   cached=signature;
  }
  const [tl,tr,br,bl]=corners,lerp=(a,b,t)=>a+(b-a)*t;

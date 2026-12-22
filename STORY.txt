@@ -1,0 +1,87 @@
+Okta for AI Agents • Partner Edition V3.4 • Guided
+The price of a promise
+
+Maya owes a customer a renewal quote. Marcus creates Aria in Salesforce to fetch the record. Edwin checks for unknown AI activity and separately finds the existing agent and its owner through the Salesforce integration. The first printout represents inventory.
+
+Registering Aria creates a separate identity. Edwin confirms ownership and read-only access before activation. The second printout represents that identity. The doors and folders illustrate access to digital tools and customer records.
+
+The example with a master key illustrates excessive access. Agent Gateway allows the lookup and blocks the export. Marcus approves the discount as a business decision. When he asks Aria to retrieve the price, the existing Cross App Access configuration and pricing app policy determine what the agent may read on his behalf.
+
+Maya delivers the quote. Edwin investigates the blocked export, switches off Aria and retries the previously allowed lookup. The gateway blocks the request while the employees stay signed in.
+
+Mike • narration in playback order
+Times refer to the original recording. The tour waits at each action.
+
+00:00  “If we renew today, what’s it going to cost us?” Maya promised her customer a price before the meeting.
+
+00:06  She needs one customer record and a price. Her manager, Marcus, has an idea.
+
+00:11  He builds Aria, an AI agent in Salesforce. Now Edwin, the security admin, needs to know who owns Aria and what it can do.
+
+00:20  Edwin starts with a wider question. Where is AI already at work?
+
+00:25  Some AI slips outside IT’s view. Okta can spot permissions people grant in their browser.
+
+00:31  That research app can read files. What AI tools are running on Marcus’s computer?
+
+00:37  Claude Code, Cursor and a remote MCP connection show up here. Aria lives in Salesforce. Let’s look at the agents there.
+
+00:45  There’s Aria. Okta’s connection to Salesforce confirms Marcus owns it.
+
+00:50  That first receipt is Edwin’s inventory. What he found, and where. Discovery grants no access.
+
+00:56  The courier brings it all together in Okta ISPM. A browser permission. Tools on a laptop. And Aria, the agent Marcus built in Salesforce.
+
+01:06  Imagine Aria borrows Marcus’s login. How would we ever tell their work apart?
+
+01:11  So Edwin gives Aria an identity of its own in Okta Universal Directory. Marcus is its accountable owner.
+
+01:18  Edwin approves read-only access. Let’s activate Aria.
+
+01:22  Now Aria can get to work. And this time, what comes out of the printer looks a little different.
+
+01:28  That first receipt showed what Edwin found. Think of this one as a badge. It gets you inside the building. But which doors will it open?
+
+01:36  Maya needs one customer record. Imagine Aria had a master key to Salesforce.
+
+01:42  Every drawer opens. One request could expose the whole customer list. What changes when Okta Agent Gateway stands at the door?
+
+01:50  Same request. But now, the gateway checks Aria’s identity and which tools it can call.
+
+01:55  A customer lookup? Allowed.
+
+01:57  Export the entire list? Blocked. And logged.
+
+02:01  Maya gets just her folder.
+
+02:03  There’s one thing missing from that folder. The price. Only Marcus can approve the discount.
+
+02:08  He approves it, then asks Aria for the price.
+
+02:12  But the pricing door stays shut. Aria’s identity alone can’t tell the pricing app which employee is asking.
+
+02:18  Marcus is signed in, though. With Okta Cross App Access, Aria can request the price on his behalf, under rules IT already set. No extra consent prompt.
+
+02:28  Okta provides proof that Marcus is signed in. The pricing app checks its own rules and allows the lookup.
+
+02:34  And there’s the quote. By the time Maya walks into that room, she knows exactly what to tell her customer.
+
+02:40  The meeting went well. But back in security, one thing’s still bothering the team.
+
+02:45  Remember those drawers? Aria tried to take the whole list. And now, thanks to that badge, the audit trail ties both requests back to Aria.
+
+02:54  Aria got Maya’s file. The gateway caught the second request before the list could leave.
+
+02:59  But Aria is still active. Can security stop the agent without halting the whole sales team?
+
+03:05  Edwin activates the kill switch and switches off Aria’s identity.
+
+03:09  Maya’s still signed in. So is Marcus. Their day carries on.
+
+03:14  Agent Gateway checks Aria’s status on every call, so even an unexpired token can’t get through.
+
+03:20  But did it work? Let’s ask Aria for that very first file again.
+
+03:24  This time, the door stays shut. Even that one record is out of reach.
+
+03:29  Maya kept her promise. With an identity for Aria, security could limit its access, trace the blocked export and stop the agent while sales kept working.

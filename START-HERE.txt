@@ -1,18 +1,14 @@
-Okta for AI Agents  |  Partner Edition V3.1
-Local review build
+Okta for AI Agents • Partner Edition V3.4 • Guided
+The price of a promise
 
-This archive includes the complete source and the prepared frame packs. No Git checkout,
-accounts, generation tools or paid services are required to run the demo.
+Open the root URL and choose Make the decisions. Mike narrates and the page advances automatically. Wait for the blue outline and click each of the 15 buttons. Space pauses or resumes. Exit tour returns to silent exploration. For an automatic demonstration with no manual clicks, open /?tour=watch and choose Watch the story.
 
-Using Node.js 22 or 24 and Python 3, open a terminal in the extracted folder and run
+This standalone local preview needs Node.js 22 or 24 and Python 3. No account, secret, installation of dependencies or voice API is needed. Extract the ZIP, open a terminal in this folder and run
 
   node build.mjs
   node tools/check-motion.mjs
   python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 
-Open http://127.0.0.1:8080/ for the normal progressive start.
-Open http://127.0.0.1:8080/?present=1 to preload the presentation before starting.
-Press Ctrl+C in the terminal to stop the local server.
+Open http://127.0.0.1:8080/ in Chrome. For meeting preload, use http://127.0.0.1:8080/?present=1 and wait for preparation to finish. Use Ctrl+C to stop the local server. Serve the built dist folder over HTTP. Double-clicking the HTML file will not work.
 
-This is a local review copy. The hosting and branch instructions in the inherited
-repository documentation refer to earlier releases. No deployment is needed.
+The company, people, access decisions and data in this demonstration are fictional. The clips and motion tracks are the original V3.2 assets. STORY.txt explains the scenario.

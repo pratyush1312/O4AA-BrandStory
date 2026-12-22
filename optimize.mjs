@@ -1,4 +1,4 @@
-// Build V2.1 from the checked original packs. Never resample or re-encode a frame.
+// Build V3.4 from the checked original packs. Never resample or re-encode a frame.
 import {readFileSync as read,writeFileSync as write,mkdirSync,rmSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -80,7 +80,7 @@ const html=read('site/index.html','utf8')
  .replace('id="stage"','id="stage" data-scene="overview"')
  .replace('<body>','<body class="starting">');
 emit('index.html',html);
-console.log('V2.1 verified '+count+' original WebP frames byte for byte.');
+console.log('V3.4 verified '+count+' original WebP frames byte for byte.');
 if(process.argv[2]){
  const base=new URL(process.argv[2]);
  assert(base.pathname.endsWith('/'));

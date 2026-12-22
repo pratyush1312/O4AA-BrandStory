@@ -30,10 +30,10 @@ export function printTexture(records, identity=null) {
     for (let x=55; x<WIDTH-55; x+=20) layer.fillRect(x,y,11,3);
   };
   line('FIELD INVENTORY',112,76,700);
-  line(identity?'Absolute Trust / Registration':'Absolute Trust / Discovery',176,40);
+  line(identity?'Okta for AI Agents / Registration':'Okta for AI Agents / Discovery',176,40);
   rule(216);
   if(identity){
-    line('IDENTITY SECURITY POSTURE MANAGEMENT',265,30,700);
+    line('OKTA UNIVERSAL DIRECTORY',265,30,700);
     line('Identity record / issued at activation',317,32);
     let y=384;
     for(const [heading,values] of [
