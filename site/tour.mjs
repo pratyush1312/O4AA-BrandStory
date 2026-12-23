@@ -94,13 +94,15 @@ export function installTour({start,ready,frame,scene,painted,paused,opening,open
    await sleep(45);
   }
  }
- // On a fast machine keep each spoken explanation with its own visual.
- // Only fence a cut or a completed result, never a required user action.
+ // Let the end of a sentence carry across a related cut. Guard the
+ // last relevant picture, never an earlier cue's first result frame.
+ // The next line still requires its own painted frame. User actions
+ // remain locked until decide() has played the entire prompt.
  const boundaries={
-  walk:['second-receipt',192],secure:['secure',222],lookup:['secure',284],
-  export:['secure',337],folder:['secure',397],price:['cross-app',65],
-  discount:['cross-app',124],grant:['cross-app',249],handoff:['meeting',96],
-  audit:['return-room',48],case:['return-room',132],denied:['govern',146]
+  secure:['secure',284],lookup:['secure',284],export:['secure',397],
+  folder:['secure',397],price:['cross-app',124],discount:['cross-app',124],
+  grant:['meeting',51],handoff:['meeting',96],
+  audit:['return-room',60],denied:['conclusion',32]
  };
  async function speech(id){
   const index=ids.indexOf(id);
